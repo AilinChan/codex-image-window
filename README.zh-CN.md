@@ -85,7 +85,3 @@ npm run test:integration -- --upstream "/绝对路径/context-attachment-manager
 ```
 
 测试在临时导出的副本中进行，不修改输入仓库或现有安装。跨平台 CI 已配置，但只有实际运行产生的结果才算平台验证证据。参见[验证说明](docs/VALIDATION.md)。
-
-## 提交到 GitHub
-
-按[提交步骤](docs/PUBLISH.md)创建自己的空仓库并推送。项目采用 MIT 许可证，并保留 CAM 上游版权声明；详见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。
