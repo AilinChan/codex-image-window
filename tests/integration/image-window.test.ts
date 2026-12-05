@@ -91,11 +91,11 @@ test("40 first-exposure pages all reach the first request, then only five remain
   assert.deepEqual(repeat.body, second.body, "retries preserve the same request bytes");
 });
 
-test("continuous proofreading guidance arrives before the first page read", () => {
+test("multiple-image task guidance arrives before the first image read", () => {
   const f = fixture(0);
   const out = f.run();
-  assert.match(JSON.stringify(out.input.at(-1)), /每批最多读取 5 张页面图片/);
-  assert.match(JSON.stringify(out.input.at(-1)), /先记录页码/);
+  assert.match(JSON.stringify(out.input.at(-1)), /每批最多读取 5 张图片/);
+  assert.match(JSON.stringify(out.input.at(-1)), /先记录图片编号/);
   assert.match(JSON.stringify(out.input.at(-1)), /自动继续下一批/);
   assert.equal(findImages(out.input).length, 0);
 });
@@ -238,6 +238,8 @@ test("zstd survives rewriting and both languages explain the current-turn except
   assert.equal(findImages(out.input).length, 5);
   const english = addViewWindowNote([], out.report.viewWindow, "en");
   assert.match(JSON.stringify(english), /within this turn/);
+  assert.match(JSON.stringify(english), /tasks involving multiple images/);
+  assert.match(JSON.stringify(english), /read at most 5 images per batch/);
   assert.match(JSON.stringify(english), /cam_view_image/);
   assert.deepEqual(addViewWindowNote([], null, "en"), []);
 });

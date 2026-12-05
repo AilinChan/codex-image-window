@@ -18,9 +18,9 @@ Window-enabled requests ask for `accept-encoding: identity`. If the upstream sti
 
 The observer is registered before the upstream proxy writes final request statistics, so completion evidence is published synchronously before those statistics are persisted.
 
-## Continuous proofreading
+## Task guidance
 
-A stable developer message is added when the extension is enabled, including before the first page image. It asks the model to limit each reading batch, save textual progress, continue within the user's authorization, and respect user checkpoints. This is an instruction to the model, not a separate scheduler or guaranteed execution engine.
+A stable developer message is added when the extension is enabled, including before the first image. For tasks involving multiple images, it asks the model to limit each image batch, record image identifiers and results, save textual progress for complex tasks, continue within the user's authorization, and respect user checkpoints. This is an instruction to the model, not a separate scheduler or guaranteed execution engine.
 
 ## Update and repair
 

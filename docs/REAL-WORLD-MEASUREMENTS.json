@@ -8,7 +8,7 @@
     "extensionVersion": "0.1.0",
     "keepLatest": 5
   },
-  "measurementScope": "Selected successful requests from one real document-processing task and its subagent. Body sizes measure the complete CAM plus image-window rewrite, not an isolated extension benchmark.",
+  "measurementScope": "Selected successful requests from one real task involving repeated image reads and its subagent. Body sizes measure the complete CAM plus image-window rewrite, not an isolated extension benchmark.",
   "sampling": "One saved early same-turn example and the latest completed successful main/subagent examples found at verification time; not all requests and not an average.",
   "samples": [
     {

@@ -20,7 +20,7 @@ Options:
                        platform's normal codex-attachment-manager data directory.
   --install-dir DIR    Persistent bundle directory; default:
                        <data-dir>/extensions/codex-image-window
-  --keep NUMBER       Latest ordinary page images to keep; 1..100, default 5.
+  --keep NUMBER       Latest eligible images to keep; 1..100, default 5.
   --backup-dir PATH   Code backup returned as patchBackupDirectory or
                        restoreBackupDirectory by install. Not backupDirectory.
   -h, --help          Show this help.

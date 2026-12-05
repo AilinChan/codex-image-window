@@ -2,17 +2,17 @@
 
 [简体中文](README.zh-CN.md)
 
-Keep a rolling window of page images during a long Codex turn. This optional extension adds same-turn `view_image` pruning and continuous proofreading guidance to [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager) (CAM).
+Reduce repeated image transmission and request-body size in everyday Codex conversations and tasks. This optional extension adds a rolling image window within the current turn to [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager) (CAM).
 
-After an image-bearing request has completed successfully, older page images become numbered placeholders in subsequent requests. The default window keeps the latest **5** eligible images. Original files and conversation history remain untouched; `cam_view_image` can retrieve an omitted image when needed.
+After a request containing images has completed successfully, older images become numbered placeholders in subsequent requests. The default window keeps the latest **5** eligible images. Original files and conversation history remain untouched; `cam_view_image` can retrieve an omitted image when needed.
 
 The implementation is tested against **CAM 0.14.0**, commit `de620b2f3a751ea0259aff064884e9305790ec94`. It is an extension of CAM, maintained separately from CAM and OpenAI.
 
 ## Motivation
 
-In actual use, continuously reading page images caused Codex to remain stuck in the "thinking" state. Tasks and conversations could not continue until the conversation was reopened. This experience directly motivated the plugin.
+In everyday conversations and tasks, images accumulate and are repeatedly included in subsequent requests, increasing request-body size. In actual use, continuously reading images caused Codex to remain stuck in the "thinking" state until the conversation was reopened. This experience directly motivated the plugin.
 
-Built on CAM, this plugin adds a rolling image window within the current turn to reduce repeated transmission of previously read images while retaining access to originals on demand. It aims to reduce the context burden of long tasks and support ongoing tasks and conversations.
+Built on CAM, this plugin uses a rolling image window within the current turn to reduce redundant image data while retaining access to originals on demand. It reduces the request and context burden to support ongoing tasks and conversations.
 
 ## Real-world results
 
@@ -30,14 +30,14 @@ These successful requests demonstrate that the window is active in real use; use
 
 ## What it does
 
-- Limits repeated page images **within one turn**, including eligible copies retrieved for review.
+- Limits repeated eligible images **within one turn**, including eligible copies retrieved for review.
 - Protects images until a complete, successful Responses stream is confirmed. HTTP 200 alone is insufficient.
 - Preserves pinned references, unindexed images, and images that have not yet been delivered successfully.
-- Supplies Chinese/English guidance to read at most five pages per batch, record findings, and continue within the user's authorized task.
+- Supplies Chinese/English guidance for tasks involving multiple images: read at most the configured window size per batch, record image identifiers, key findings, and results, then continue within the user's authorization and checkpoints.
 - Reapplies its small hooks when CAM's own updater installs a compatible release.
 - Makes checksummed backups before changing runtime files and supports exact restoration.
 
-This reduces the **request body**, not HTTP header sizes. The limit is intentionally soft: first-exposure or protected images can temporarily exceed it. The proxy enforces omission; the model follows the batching guidance. This project does not start an independent background proofreading job or guarantee model compliance.
+This reduces **repeated image data in the request body**. The limit is intentionally soft: first-exposure or protected images can temporarily exceed it. The proxy enforces omission; the model follows the batching guidance. This project does not start an independent background task or guarantee model compliance.
 
 ## Requirements
 
@@ -72,7 +72,7 @@ Use `--data-dir` if the running CAM engine uses a custom data directory, and `--
 
 ## Use and inspect
 
-After restarting Codex, start or continue the authorized proofreading task. No special per-batch confirmation is required unless the user requested checkpoints.
+After restarting Codex, continue the conversation or start an authorized task. No special per-batch confirmation is required unless the user requested checkpoints.
 
 ```sh
 node bin/codex-image-window.mjs status

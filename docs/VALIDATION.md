@@ -10,7 +10,7 @@ All committed fixtures are synthetic. Tests do not call a model, upload user doc
 
 `npm run test:integration -- --upstream <checkout>` exports CAM commit `de620b2f3a751ea0259aff064884e9305790ec94` using Git, applies the published bundle to the exported runtime, installs the four extension tests into the export, and runs the upstream `node --test` suite. Uncommitted changes in the input checkout are not copied.
 
-The original development run passed **477 tests** on Windows with Node.js 26.13.1. Preparing version 0.1.1 reran and passed **53 standalone tests** and **477 integration tests** on the same platform and Node.js version. The release package is validated against the same immutable export; the release-validation record documents that run. The 0.1.1 update changes documentation and packaging metadata, with runtime behavior unchanged from 0.1.0.
+The original development run passed **477 tests** on Windows with Node.js 26.13.1. Preparing version 0.1.1 reran and passed **53 standalone tests** and **477 integration tests** on the same platform and Node.js version. The release package is validated against the same immutable export; the release-validation record documents that run. Version 0.1.1 generalizes the task guidance and updates documentation and packaging metadata; image-selection and successful-delivery checks are unchanged from 0.1.0.
 
 GitHub Actions [run 47514389116](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116), verified on 2026-12-05, passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26 for commit `4bc9ee70b4a0be445ed5ab6ffef387b2136598b6`. Each job ran standalone tests, release checks, the pinned integration suite, and source ZIP packaging. This records a completed run for that commit, not a promise about future commits or upstream versions.
 
@@ -20,7 +20,7 @@ The loopback HTTP test starts the real proxy against a plaintext local upstream 
 
 ## Synthetic measurement
 
-In the development fixture with 40 generated pages and the current workflow note:
+In the version 0.1.0 development fixture with 40 generated images and that version's workflow note:
 
 | Metric | Before window | After successful first delivery |
 |---|---:|---:|
@@ -32,7 +32,7 @@ These values describe this synthetic fixture only. They are not a latency guaran
 
 ## Real-world observations
 
-The [aggregate measurement record](REAL-WORLD-MEASUREMENTS.json) was verified on 2026-12-05 at 19:00:47, Asia/Shanghai. It describes a real document-processing task and its subagent running on Windows with CAM 0.14.0, extension 0.1.0, and `keepLatest: 5`.
+The [aggregate measurement record](REAL-WORLD-MEASUREMENTS.json) was verified on 2026-12-05 at 19:00:47, Asia/Shanghai. It describes a real task involving repeated image reads and its subagent running on Windows with CAM 0.14.0, extension 0.1.0, and `keepLatest: 5`.
 
 The sample consists of one saved early request and the latest completed successful request found for the main task and subagent at verification time. All three had HTTP 200, no transport error, and `viewWindowResponse.completed: true` with reason `response-completed`. These are selected successful requests, not a complete request history or an average.
 
