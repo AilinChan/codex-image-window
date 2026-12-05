@@ -93,9 +93,14 @@
       "contentEncoding": null
     }
   ],
+  "userFeedback": {
+    "reportedOn": "2026-12-05",
+    "persistentThinking": "Noticeably improved in actual use.",
+    "evidenceType": "Qualitative user feedback; separate from the request-body measurements."
+  },
   "limits": [
     "No controlled before/after latency, token, or cost comparison.",
-    "Unsuccessful or interrupted responses also existed during the wider run; these selected successful samples do not establish a success rate or elimination of stuck conversations.",
+    "Unsuccessful or interrupted responses also existed during the wider run; these selected successful samples do not establish an overall success rate.",
     "The window protects first-exposure and pinned images, so five images is not an unconditional cap."
   ],
   "privacy": "Only allowlisted aggregate counts, byte sizes, completion flags, environment versions, and timestamps are published. No raw requests, images, document text, private paths, chat identifiers, credentials, or image hashes."

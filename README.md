@@ -26,7 +26,7 @@ These observations were verified on **2026-12-05 at 19:00 (Asia/Shanghai)** duri
 
 In the initial sample, all 15 omitted images were attributable to this extension's same-turn window. The later two reductions reflect **CAM and this extension working together**; the extension additionally omitted 5 and 8 current-turn images, respectively.
 
-These successful requests demonstrate that the window is active in real use. They are not averages across all requests and do not imply equivalent reductions in latency, tokens, or cost. Elimination of the stuck "thinking" state has not been established. See the [measurement method](docs/VALIDATION.md#real-world-observations) and [aggregate measurements](docs/REAL-WORLD-MEASUREMENTS.json).
+These successful requests demonstrate that the window is active in real use; user feedback indicates a noticeable improvement in the persistent "thinking" issue. The figures are selected successful request samples, not averages across all requests, and do not imply equivalent reductions in latency, tokens, or cost. See the [measurement method](docs/VALIDATION.md#real-world-observations) and [aggregate measurements](docs/REAL-WORLD-MEASUREMENTS.json).
 
 ## What it does
 
@@ -46,7 +46,7 @@ This reduces the **request body**, not HTTP header sizes. The limit is intention
 - A writable CAM runtime directory and a persistent directory for this extension's bundle.
 - Restart Codex after installation or repair so the proxy and MCP updater load the changed code.
 
-Local Windows validation passed 53 standalone tests and 477 integration tests. The [verified CI run](https://github.com/ChanceMelin/codex-image-window/actions/runs/47511367830) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. See [validation](docs/VALIDATION.md) for the tested commit and scope.
+Local Windows validation passed 53 standalone tests and 477 integration tests. The [verified CI run](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. See [validation](docs/VALIDATION.md) for the tested commit and scope.
 
 ## Install
 

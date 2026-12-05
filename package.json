@@ -1,6 +1,6 @@
 {
   "name": "codex-image-window",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "An optional same-turn image window and continuous proofreading workflow for Context Attachment Manager in Codex.",
   "type": "module",

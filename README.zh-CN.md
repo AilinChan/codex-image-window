@@ -26,7 +26,7 @@
 
 初期样例中，省略的 15 张图片全部来自本扩展的同轮窗口策略。后两条为 **CAM 与本扩展共同作用**后的请求体缩减，本扩展分别额外省略了 5 张和 8 张同轮图片。
 
-这些成功请求表明图片窗口已实际生效。数据不代表所有请求的平均值，也不能直接换算为耗时、token 或费用降幅；目前尚未验证“持续思考”问题已被彻底消除。统计口径见[验证说明](docs/VALIDATION.md#real-world-observations)，汇总数据见[实测记录](docs/REAL-WORLD-MEASUREMENTS.json)。
+这些成功请求表明图片窗口已实际生效；实际使用反馈表明，“持续思考”现象已获得明显改善。上述数据为选取的成功请求样例，不代表所有请求的平均值，也不能直接换算为耗时、token 或费用降幅。统计口径见[验证说明](docs/VALIDATION.md#real-world-observations)，汇总数据见[实测记录](docs/REAL-WORLD-MEASUREMENTS.json)。
 
 ## 已实现的功能
 
@@ -104,7 +104,7 @@ npm run package
 npm run test:integration -- --upstream "/绝对路径/context-attachment-manager"
 ```
 
-测试在临时导出的副本中进行，不修改输入仓库或现有安装。Windows 本地验证通过 53 项独立测试和 477 项集成测试；[已核验的 CI 运行](https://github.com/ChanceMelin/codex-image-window/actions/runs/47511367830)通过 Windows、Linux、macOS 与 Node.js 24／26 的全部六组检查。参见[验证说明](docs/VALIDATION.md)。
+测试在临时导出的副本中进行，不修改输入仓库或现有安装。Windows 本地验证通过 53 项独立测试和 477 项集成测试；[已核验的 CI 运行](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116)通过 Windows、Linux、macOS 与 Node.js 24／26 的全部六组检查。参见[验证说明](docs/VALIDATION.md)。
 
 ## 致谢
 

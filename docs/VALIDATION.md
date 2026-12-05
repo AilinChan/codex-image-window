@@ -10,9 +10,9 @@ All committed fixtures are synthetic. Tests do not call a model, upload user doc
 
 `npm run test:integration -- --upstream <checkout>` exports CAM commit `de620b2f3a751ea0259aff064884e9305790ec94` using Git, applies the published bundle to the exported runtime, installs the four extension tests into the export, and runs the upstream `node --test` suite. Uncommitted changes in the input checkout are not copied.
 
-The original development run passed **477 tests** on Windows with Node.js 26.13.1. The release package is validated separately against the same immutable export; the generated release-validation record documents that run.
+The original development run passed **477 tests** on Windows with Node.js 26.13.1. Preparing version 0.1.1 reran and passed **53 standalone tests** and **477 integration tests** on the same platform and Node.js version. The release package is validated against the same immutable export; the release-validation record documents that run. The 0.1.1 update changes documentation and packaging metadata, with runtime behavior unchanged from 0.1.0.
 
-GitHub Actions [run 47511367830](https://github.com/ChanceMelin/codex-image-window/actions/runs/47511367830), verified on 2026-12-05, passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26 for commit `37eca7520506c615b6d0b55fd7b7541abe235efe`. Each job ran standalone tests, release checks, the pinned integration suite, and source ZIP packaging. This records a completed run for that commit, not a promise about future commits or upstream versions.
+GitHub Actions [run 47514389116](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116), verified on 2026-12-05, passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26 for commit `4bc9ee70b4a0be445ed5ab6ffef387b2136598b6`. Each job ran standalone tests, release checks, the pinned integration suite, and source ZIP packaging. This records a completed run for that commit, not a promise about future commits or upstream versions.
 
 Coverage includes first-exposure protection, repeated image content at a new occurrence, retries, turn/chat isolation, pinned and unknown images, `cam_view_image` retrieval, disabled/manual modes, corrupt configuration/state, zstd request bodies, updater preservation, and complete local proxy transport.
 
@@ -48,7 +48,7 @@ The first sample isolates the image-omission mechanism: all 15 replacements corr
 
 The runtime check also found the extension enabled with a window of five, all expected hooks present, and the runtime modules matching the persistent bundle. Successful window reports were observed in both the main task and this subagent. This does not establish support for every side-chat route or every subagent configuration.
 
-These observations establish reduced repeated image transmission. They do not establish a latency improvement, token or cost savings, an overall request success rate, or permanent resolution of stuck conversations. The wider run also contained interrupted or incomplete responses. First-exposure and pinned images remain protected, so five is not an unconditional total-image limit.
+These observations establish reduced repeated image transmission. User feedback reports a noticeable improvement in the persistent "thinking" issue; this qualitative assessment is separate from the measured byte reductions. The selected samples do not quantify latency, token or cost savings, or an overall request success rate. The wider run also contained interrupted or incomplete responses. First-exposure and pinned images remain protected, so five is not an unconditional total-image limit.
 
 Only aggregate counts, byte sizes, completion flags, environment versions, and timestamps are published. Original logs, private paths, chat identifiers, credentials, document text, images, and image hashes are not included. The earlier workflow rule to keep individual images below 1 MB is not a requirement of this extension; it does not resize or recompress images.
 
