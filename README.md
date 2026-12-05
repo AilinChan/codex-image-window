@@ -100,9 +100,6 @@ npm run test:integration -- --upstream "/absolute/path/to/context-attachment-man
 
 This command additionally requires Git and `tar`. It exports the pinned commit to a fresh temporary directory, patches that copy, runs tests with isolated data directories, and removes the temporary export. It never modifies the supplied checkout or the live installation. See [validation](docs/VALIDATION.md).
 
-## Publish this repository
-
-See [the GitHub submission checklist](docs/PUBLISH.md). The project contains no owner-specific remote URL, account information, or personal chat links. Add your repository URL after creating an empty repository in your own GitHub account.
 
 ## License and attribution
 
