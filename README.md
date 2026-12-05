@@ -8,6 +8,26 @@ After an image-bearing request has completed successfully, older page images bec
 
 The implementation is tested against **CAM 0.14.0**, commit `de620b2f3a751ea0259aff064884e9305790ec94`. It is an extension of CAM, maintained separately from CAM and OpenAI.
 
+## Motivation
+
+In actual use, continuously reading page images caused Codex to remain stuck in the "thinking" state. Tasks and conversations could not continue until the conversation was reopened. This experience directly motivated the plugin.
+
+Built on CAM, this plugin adds a rolling image window within the current turn to reduce repeated transmission of previously read images while retaining access to originals on demand. It aims to reduce the context burden of long tasks and support ongoing tasks and conversations.
+
+## Real-world results
+
+These observations were verified on **2026-12-05 at 19:00 (Asia/Shanghai)** during a real task on Windows with CAM 0.14.0 and a window size of 5. All three samples returned HTTP 200 with confirmed `response.completed` and no transport error.
+
+| Request sample | Images (before → after) | Request body bytes (before → after) | Body reduction |
+| --- | ---: | ---: | ---: |
+| Initial main task | 20 → 5 | 12,062,338 → 3,220,845 | **73.30%** |
+| Later main task | 56 → 5 | 26,749,933 → 3,950,258 | **85.23%** |
+| Subagent | 49 → 5 | 21,058,951 → 1,541,888 | **92.68%** |
+
+In the initial sample, all 15 omitted images were attributable to this extension's same-turn window. The later two reductions reflect **CAM and this extension working together**; the extension additionally omitted 5 and 8 current-turn images, respectively.
+
+These successful requests demonstrate that the window is active in real use. They are not averages across all requests and do not imply equivalent reductions in latency, tokens, or cost. Elimination of the stuck "thinking" state has not been established. See the [measurement method](docs/VALIDATION.md#real-world-observations) and [aggregate measurements](docs/REAL-WORLD-MEASUREMENTS.json).
+
 ## What it does
 
 - Limits repeated page images **within one turn**, including eligible copies retrieved for review.
@@ -26,7 +46,7 @@ This reduces the **request body**, not HTTP header sizes. The limit is intention
 - A writable CAM runtime directory and a persistent directory for this extension's bundle.
 - Restart Codex after installation or repair so the proxy and MCP updater load the changed code.
 
-The local release checks were run on Windows. CI is configured for Windows, Linux, and macOS; a configured job is not a claim that it has already run on GitHub.
+Local Windows validation passed 53 standalone tests and 477 integration tests. The [verified CI run](https://github.com/ChanceMelin/codex-image-window/actions/runs/47511367830) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. See [validation](docs/VALIDATION.md) for the tested commit and scope.
 
 ## Install
 

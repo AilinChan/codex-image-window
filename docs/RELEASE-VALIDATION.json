@@ -31,6 +31,12 @@
       24,
       26
     ],
-    "githubRunsVerified": false
+    "githubRunsVerified": true,
+    "githubRunId": 47511367830,
+    "githubRunUrl": "https://github.com/ChanceMelin/codex-image-window/actions/runs/47511367830",
+    "verifiedCommit": "37eca7520506c615b6d0b55fd7b7541abe235efe",
+    "verifiedOn": "2026-12-05",
+    "passedJobs": 6,
+    "scope": "Completed checks for the stated commit; subsequent commits trigger separate runs."
   }
 }

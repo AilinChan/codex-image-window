@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "verifiedAt": "2026-12-05T19:00:47+08:00",
+  "timezone": "Asia/Shanghai",
+  "environment": {
+    "platform": "Windows",
+    "camVersion": "0.14.0",
+    "extensionVersion": "0.1.0",
+    "keepLatest": 5
+  },
+  "measurementScope": "Selected successful requests from one real document-processing task and its subagent. Body sizes measure the complete CAM plus image-window rewrite, not an isolated extension benchmark.",
+  "sampling": "One saved early same-turn example and the latest completed successful main/subagent examples found at verification time; not all requests and not an average.",
+  "samples": [
+    {
+      "sample": "initial-main",
+      "role": "main",
+      "requestStartedAt": "2026-12-05T17:42:33.981+08:00",
+      "imagesBefore": 20,
+      "imagesAfter": 5,
+      "imagesOmittedTotal": 15,
+      "sameTurnWindow": {
+        "enabled": true,
+        "keepLatest": 5,
+        "candidates": 20,
+        "kept": 5,
+        "omitted": 15,
+        "firstExposure": 5,
+        "protectedPinned": 0
+      },
+      "otherCamImageOmissions": 0,
+      "requestBodyBytesBefore": 12062338,
+      "requestBodyBytesAfter": 3220845,
+      "requestBodyBytesSaved": 8841493,
+      "requestBodyReductionPercent": 73.2983,
+      "httpStatus": 200,
+      "transportError": false,
+      "responseCompleted": true,
+      "responseCompletionReason": "response-completed",
+      "contentEncoding": null
+    },
+    {
+      "sample": "later-main",
+      "role": "main",
+      "requestStartedAt": "2026-12-05T18:58:56.425+08:00",
+      "imagesBefore": 56,
+      "imagesAfter": 5,
+      "imagesOmittedTotal": 51,
+      "sameTurnWindow": {
+        "enabled": true,
+        "keepLatest": 5,
+        "candidates": 10,
+        "kept": 5,
+        "omitted": 5,
+        "firstExposure": 1,
+        "protectedPinned": 0
+      },
+      "otherCamImageOmissions": 46,
+      "requestBodyBytesBefore": 26749933,
+      "requestBodyBytesAfter": 3950258,
+      "requestBodyBytesSaved": 22799675,
+      "requestBodyReductionPercent": 85.2326,
+      "httpStatus": 200,
+      "transportError": false,
+      "responseCompleted": true,
+      "responseCompletionReason": "response-completed",
+      "contentEncoding": null
+    },
+    {
+      "sample": "later-subagent",
+      "role": "subagent",
+      "requestStartedAt": "2026-12-05T18:57:53.350+08:00",
+      "imagesBefore": 49,
+      "imagesAfter": 5,
+      "imagesOmittedTotal": 44,
+      "sameTurnWindow": {
+        "enabled": true,
+        "keepLatest": 5,
+        "candidates": 13,
+        "kept": 5,
+        "omitted": 8,
+        "firstExposure": 0,
+        "protectedPinned": 0
+      },
+      "otherCamImageOmissions": 36,
+      "requestBodyBytesBefore": 21058951,
+      "requestBodyBytesAfter": 1541888,
+      "requestBodyBytesSaved": 19517063,
+      "requestBodyReductionPercent": 92.6782,
+      "httpStatus": 200,
+      "transportError": false,
+      "responseCompleted": true,
+      "responseCompletionReason": "response-completed",
+      "contentEncoding": null
+    }
+  ],
+  "limits": [
+    "No controlled before/after latency, token, or cost comparison.",
+    "Unsuccessful or interrupted responses also existed during the wider run; these selected successful samples do not establish a success rate or elimination of stuck conversations.",
+    "The window protects first-exposure and pinned images, so five images is not an unconditional cap."
+  ],
+  "privacy": "Only allowlisted aggregate counts, byte sizes, completion flags, environment versions, and timestamps are published. No raw requests, images, document text, private paths, chat identifiers, credentials, or image hashes."
+}

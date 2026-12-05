@@ -10,7 +10,9 @@ All committed fixtures are synthetic. Tests do not call a model, upload user doc
 
 `npm run test:integration -- --upstream <checkout>` exports CAM commit `de620b2f3a751ea0259aff064884e9305790ec94` using Git, applies the published bundle to the exported runtime, installs the four extension tests into the export, and runs the upstream `node --test` suite. Uncommitted changes in the input checkout are not copied.
 
-The original development run passed **477 tests** on Windows with Node.js 26.13.1. The release package is validated separately against the same immutable export; the generated release-validation record documents that run. CI definitions exercise other environments when the repository is pushed.
+The original development run passed **477 tests** on Windows with Node.js 26.13.1. The release package is validated separately against the same immutable export; the generated release-validation record documents that run.
+
+GitHub Actions [run 47511367830](https://github.com/ChanceMelin/codex-image-window/actions/runs/47511367830), verified on 2026-12-05, passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26 for commit `37eca7520506c615b6d0b55fd7b7541abe235efe`. Each job ran standalone tests, release checks, the pinned integration suite, and source ZIP packaging. This records a completed run for that commit, not a promise about future commits or upstream versions.
 
 Coverage includes first-exposure protection, repeated image content at a new occurrence, retries, turn/chat isolation, pinned and unknown images, `cam_view_image` retrieval, disabled/manual modes, corrupt configuration/state, zstd request bodies, updater preservation, and complete local proxy transport.
 
@@ -26,7 +28,29 @@ In the development fixture with 40 generated pages and the current workflow note
 | Request body bytes | 640,108 | 94,750 |
 | Body reduction | — | 85.20% |
 
-These values describe this synthetic fixture only. They are not a latency guarantee, a token estimate, or a claim about another user's workload. Real-world validation records are intentionally excluded from this repository.
+These values describe this synthetic fixture only. They are not a latency guarantee, a token estimate, or a claim about another user's workload. Raw production records remain private; selected aggregate observations are documented below.
+
+## Real-world observations
+
+The [aggregate measurement record](REAL-WORLD-MEASUREMENTS.json) was verified on 2026-12-05 at 19:00:47, Asia/Shanghai. It describes a real document-processing task and its subagent running on Windows with CAM 0.14.0, extension 0.1.0, and `keepLatest: 5`.
+
+The sample consists of one saved early request and the latest completed successful request found for the main task and subagent at verification time. All three had HTTP 200, no transport error, and `viewWindowResponse.completed: true` with reason `response-completed`. These are selected successful requests, not a complete request history or an average.
+
+| Request start (UTC+8) | Role | Total images before → after | Window candidates → kept | Window omissions | Other CAM omissions | Body bytes before → after | Reduction |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 17:42:33.981 | Initial main | 20 → 5 | 20 → 5 | 15 | 0 | 12,062,338 → 3,220,845 | 73.30% |
+| 18:58:56.425 | Later main | 56 → 5 | 10 → 5 | 5 | 46 | 26,749,933 → 3,950,258 | 85.23% |
+| 18:57:53.350 | Subagent | 49 → 5 | 13 → 5 | 8 | 36 | 21,058,951 → 1,541,888 | 92.68% |
+
+The first sample isolates the image-omission mechanism: all 15 replacements correspond to the window's omissions, with no additional CAM image omissions. Its byte totals still measure the complete rewritten request, including placeholders and instructions. The other two samples combine CAM's existing image-selection policy with the additional same-turn window; their total byte reductions must not be attributed solely to this extension.
+
+`rewrite.encodedBefore` and `rewrite.encodedAfter` measure request-body bytes before and after the full rewrite. Reduction is calculated as `(before - after) / before * 100`. No content encoding was applied in these three samples. Image totals are cross-checked against `rewrite.replaced`, `rewrite.sentImageHashes`, and `rewrite.viewWindow`; these samples had no additional copies, unknown-image, or compacted-image adjustments. Hashes and image identifiers are excluded from the public record.
+
+The runtime check also found the extension enabled with a window of five, all expected hooks present, and the runtime modules matching the persistent bundle. Successful window reports were observed in both the main task and this subagent. This does not establish support for every side-chat route or every subagent configuration.
+
+These observations establish reduced repeated image transmission. They do not establish a latency improvement, token or cost savings, an overall request success rate, or permanent resolution of stuck conversations. The wider run also contained interrupted or incomplete responses. First-exposure and pinned images remain protected, so five is not an unconditional total-image limit.
+
+Only aggregate counts, byte sizes, completion flags, environment versions, and timestamps are published. Original logs, private paths, chat identifiers, credentials, document text, images, and image hashes are not included. The earlier workflow rule to keep individual images below 1 MB is not a requirement of this extension; it does not resize or recompress images.
 
 ## Release checks
 
