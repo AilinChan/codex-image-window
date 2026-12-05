@@ -85,3 +85,9 @@ npm run test:integration -- --upstream "/绝对路径/context-attachment-manager
 ```
 
 测试在临时导出的副本中进行，不修改输入仓库或现有安装。跨平台 CI 已配置，但只有实际运行产生的结果才算平台验证证据。参见[验证说明](docs/VALIDATION.md)。
+
+## 致谢
+
+感谢 [chipfighter](https://github.com/chipfighter) 开源并维护原项目 [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager)，为本扩展提供基础。
+
+特别感谢 [千刀佬（LINUX DO：@andrew-hh）](https://linux.do/u/andrew-hh/summary)。

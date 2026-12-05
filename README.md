@@ -101,6 +101,12 @@ npm run test:integration -- --upstream "/absolute/path/to/context-attachment-man
 This command additionally requires Git and `tar`. It exports the pinned commit to a fresh temporary directory, patches that copy, runs tests with isolated data directories, and removes the temporary export. It never modifies the supplied checkout or the live installation. See [validation](docs/VALIDATION.md).
 
 
+## Acknowledgements
+
+Thanks to [chipfighter](https://github.com/chipfighter) for open-sourcing and maintaining [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager), the foundation of this extension.
+
+Special thanks to [千刀佬 (LINUX DO: @andrew-hh)](https://linux.do/u/andrew-hh/summary).
+
 ## License and attribution
 
 MIT. The upstream copyright notice is retained in [LICENSE](LICENSE); [NOTICE.md](NOTICE.md) identifies the upstream project, compatibility target, and derived integration material.
