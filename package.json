@@ -1,0 +1,18 @@
+{
+  "name": "codex-image-window",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An optional same-turn image window and continuous proofreading workflow for Context Attachment Manager in Codex.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "bin": { "codex-image-window": "bin/codex-image-window.mjs" },
+  "scripts": {
+    "test": "node scripts/test.mjs",
+    "test:integration": "node scripts/integration.mjs",
+    "check:release": "node scripts/check-release.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "files": ["bin/", "lib/", "bundle/", "scripts/", "tests/", "docs/", ".github/", "README.md", "README.zh-CN.md", "LICENSE", "NOTICE.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"],
+  "keywords": ["codex", "context-attachment-manager", "images", "proofreading"]
+}

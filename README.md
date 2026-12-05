@@ -1,0 +1,109 @@
+# Codex Image Window
+
+[简体中文](README.zh-CN.md)
+
+Keep a rolling window of page images during a long Codex turn. This optional extension adds same-turn `view_image` pruning and continuous proofreading guidance to [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager) (CAM).
+
+After an image-bearing request has completed successfully, older page images become numbered placeholders in subsequent requests. The default window keeps the latest **5** eligible images. Original files and conversation history remain untouched; `cam_view_image` can retrieve an omitted image when needed.
+
+The implementation is tested against **CAM 0.14.0**, commit `de620b2f3a751ea0259aff064884e9305790ec94`. It is an extension of CAM, maintained separately from CAM and OpenAI.
+
+## What it does
+
+- Limits repeated page images **within one turn**, including eligible copies retrieved for review.
+- Protects images until a complete, successful Responses stream is confirmed. HTTP 200 alone is insufficient.
+- Preserves pinned references, unindexed images, and images that have not yet been delivered successfully.
+- Supplies Chinese/English guidance to read at most five pages per batch, record findings, and continue within the user's authorized task.
+- Reapplies its small hooks when CAM's own updater installs a compatible release.
+- Makes checksummed backups before changing runtime files and supports exact restoration.
+
+This reduces the **request body**, not HTTP header sizes. The limit is intentionally soft: first-exposure or protected images can temporarily exceed it. The proxy enforces omission; the model follows the batching guidance. This project does not start an independent background proofreading job or guarantee model compliance.
+
+## Requirements
+
+- Node.js **24 or newer**. No npm dependencies or API key is required by this extension.
+- An installed and enabled CAM plugin in Codex, with automatic selection enabled for the target chat.
+- A writable CAM runtime directory and a persistent directory for this extension's bundle.
+- Restart Codex after installation or repair so the proxy and MCP updater load the changed code.
+
+The local release checks were run on Windows. CI is configured for Windows, Linux, and macOS; a configured job is not a claim that it has already run on GitHub.
+
+## Install
+
+Download or clone this repository, open a terminal in its root, then run:
+
+```sh
+node bin/codex-image-window.mjs install
+```
+
+The supported distribution is a source checkout or extracted source ZIP. This private package is not published as an npm global-install package.
+
+Automatic discovery works only when the default CAM cache contains exactly one valid version. If several versions are present, identify the installed runtime explicitly:
+
+```sh
+node bin/codex-image-window.mjs install --plugin-root "/absolute/path/to/codex-attachment-manager/0.14.0" --keep 5
+```
+
+The plugin root is the directory containing `.codex-plugin/plugin.json` and `src/`. The default cache layout is `<CODEX_HOME>/plugins/cache/codex-attachment-manager/codex-attachment-manager/<version>`, where `CODEX_HOME` defaults to `~/.codex`. A junction or custom installation may put the actual runtime elsewhere.
+
+The installer copies the four bundle files into a persistent location, applies the patch, and writes CAM's `image-window.json` and `image-window-package.json`. It does not change marketplace registration or the automatic-update switch. The command prints the actual paths and backup information as JSON.
+
+Use `--data-dir` if the running CAM engine uses a custom data directory, and `--install-dir` to choose the persistent extension location. Both must match the environment where CAM runs. See [installation and recovery](docs/INSTALL.md) for platform defaults and details.
+
+## Use and inspect
+
+After restarting Codex, start or continue the authorized proofreading task. No special per-batch confirmation is required unless the user requested checkpoints.
+
+```sh
+node bin/codex-image-window.mjs status
+node bin/codex-image-window.mjs disable
+```
+
+`status` reads the on-disk installation and settings; it does not prove that an already-running process has reloaded them. To verify actual effect, inspect CAM's per-chat request statistics:
+
+```text
+lastHttp.rewrite.viewWindow.enabled
+lastHttp.rewrite.viewWindow.kept
+lastHttp.rewrite.viewWindow.omitted
+lastHttp.rewrite.encodedBefore
+lastHttp.rewrite.encodedAfter
+lastHttp.viewWindowResponse.completed
+```
+
+`disable` turns off the extension for subsequent requests without disabling CAM or its updater. Re-run `install --keep <count>` to enable it with another window size (1–100).
+
+## Updates and limitations
+
+The updater hook loads the persistent bundle after CAM's own GitHub updater installs a release. All expected code anchors must match uniquely; an incompatible release fails preflight and records a diagnostic instead of replacing unrelated upstream code. Direct marketplace reinstalls or other external installers can bypass the hook. Re-run this installer and restart Codex when repair is needed.
+
+No future upstream version is guaranteed compatible. A failing customization does not roll back the complete upstream installation. The backup restore command only restores files changed by this patch.
+
+Other boundaries include missing chat indexes, manual-selection mode, compressed or non-SSE responses, incomplete streams, and oversized SSE events. These cases retain images instead of inferring successful delivery. Already-issued requests cannot be changed retroactively. See [design and compatibility](docs/DESIGN.md).
+
+## Test and build
+
+The standalone suite requires no dependencies, model calls, or network:
+
+```sh
+npm test
+npm run check:release
+npm run package
+```
+
+The generated ZIP and its SHA-256 checksum are placed in `dist/`. Only allowlisted source files, documentation, and synthetic tests are packaged. Runtime configuration, diagnostics, backups, real images, and real conversations are excluded.
+
+To run the entire upstream regression suite plus the extension's integration tests, provide a CAM Git checkout that contains the pinned commit:
+
+```sh
+npm run test:integration -- --upstream "/absolute/path/to/context-attachment-manager"
+```
+
+This command additionally requires Git and `tar`. It exports the pinned commit to a fresh temporary directory, patches that copy, runs tests with isolated data directories, and removes the temporary export. It never modifies the supplied checkout or the live installation. See [validation](docs/VALIDATION.md).
+
+## Publish this repository
+
+See [the GitHub submission checklist](docs/PUBLISH.md). The project contains no owner-specific remote URL, account information, or personal chat links. Add your repository URL after creating an empty repository in your own GitHub account.
+
+## License and attribution
+
+MIT. The upstream copyright notice is retained in [LICENSE](LICENSE); [NOTICE.md](NOTICE.md) identifies the upstream project, compatibility target, and derived integration material.

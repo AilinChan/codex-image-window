@@ -1,0 +1,36 @@
+{
+  "project": "codex-image-window",
+  "version": "0.1.0",
+  "validatedOn": "2026-12-05",
+  "platform": "Windows",
+  "node": "26.13.1",
+  "standalone": {
+    "passed": 53,
+    "failed": 0
+  },
+  "integration": {
+    "upstreamVersion": "0.14.0",
+    "upstreamCommit": "de620b2f3a751ea0259aff064884e9305790ec94",
+    "passed": 477,
+    "failed": 0,
+    "mode": "immutable temporary Git export; synthetic fixtures and loopback upstream only"
+  },
+  "releaseChecks": {
+    "sourceAllowlist": true,
+    "utf8": true,
+    "privateRuntimeFilesIncluded": false,
+    "realConversationDataIncluded": false
+  },
+  "otherPlatforms": {
+    "ciConfigured": [
+      "Windows",
+      "Linux",
+      "macOS"
+    ],
+    "nodeVersions": [
+      24,
+      26
+    ],
+    "githubRunsVerified": false
+  }
+}

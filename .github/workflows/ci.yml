@@ -1,0 +1,41 @@
+name: Test and package
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        node: [24, 26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Standalone tests
+        run: npm test
+      - name: Release privacy and encoding checks
+        run: npm run check:release
+      - name: Obtain pinned upstream test source
+        uses: actions/checkout@v4
+        with:
+          repository: chipfighter/context-attachment-manager
+          ref: de620b2f3a751ea0259aff064884e9305790ec94
+          path: .upstream
+          persist-credentials: false
+      - name: Full integration regression
+        run: npm run test:integration -- --upstream .upstream
+      - name: Build source ZIP
+        run: npm run package

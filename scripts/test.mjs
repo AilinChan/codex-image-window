@@ -1,0 +1,10 @@
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const files = readdirSync(join(root, 'tests')).filter(name => /\.test\.(?:mjs|ts)$/.test(name)).sort().map(name => join(root, 'tests', name));
+if (!files.length) throw new Error('No standalone tests found');
+const result = spawnSync(process.execPath, ['--test', ...files], { cwd: root, stdio: 'inherit', windowsHide: true });
+if (result.error) throw result.error;
+process.exitCode = result.status ?? 1;
