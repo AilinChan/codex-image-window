@@ -105,7 +105,7 @@ This command additionally requires Git and `tar`. It exports the pinned commit t
 
 Thanks to [chipfighter](https://github.com/chipfighter) for open-sourcing and maintaining [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager), the foundation of this extension.
 
-Special thanks to [千刀佬 (LINUX DO: @andrew-hh)](https://linux.do/u/andrew-hh/summary).
+Special thanks to [千刀佬 (LINUX DO: @andrew-hh)](https://linux.do/u/andrew-hh/summary) for providing ChatGPT API access.
 
 ## License and attribution
 

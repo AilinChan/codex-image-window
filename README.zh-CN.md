@@ -90,4 +90,4 @@ npm run test:integration -- --upstream "/绝对路径/context-attachment-manager
 
 感谢 [chipfighter](https://github.com/chipfighter) 开源并维护原项目 [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager)，为本扩展提供基础。
 
-特别感谢 [千刀佬（LINUX DO：@andrew-hh）](https://linux.do/u/andrew-hh/summary)。
+特别感谢 [千刀佬（LINUX DO：@andrew-hh）](https://linux.do/u/andrew-hh/summary) 提供 ChatGPT API 支持。
