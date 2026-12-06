@@ -105,7 +105,7 @@ npm run package
 npm run test:integration -- --upstream "/绝对路径/context-attachment-manager"
 ```
 
-测试在临时导出的副本中进行，不修改输入仓库或现有安装。0.1.1 版在 Windows 本地通过 53 项独立测试和 477 项集成测试；该版本[已核验的 CI 运行](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116)通过 Windows、Linux、macOS 与 Node.js 24／26 的全部六组检查。后续 HTTP/2 修复另有本地回归验证，测试版本和范围见[验证说明](docs/VALIDATION.md)。
+测试在临时导出的副本中进行，不修改输入仓库或现有安装。0.1.2 版包含的 HTTP/2 修复在 Windows 本地通过 55 项独立测试和 488 项集成测试；该修复[已核验的 CI 运行](https://github.com/AilinChan/codex-image-window/actions/runs/47611193576)通过 Windows、Linux、macOS 与 Node.js 24／26 的全部六组检查。测试提交和范围见[验证说明](docs/VALIDATION.md)。
 
 ## 致谢
 

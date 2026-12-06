@@ -1,6 +1,6 @@
 {
   "name": "codex-image-window",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "A rolling image window for Context Attachment Manager that reduces repeated image payloads in Codex conversations and tasks.",
   "type": "module",

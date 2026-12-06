@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 — 2026-12-06
 
 - Fix HTTP/2 uploads that queued a whole large request body and could fail when response headers arrived early. Send 64 KiB chunks, respect backpressure, and stop pending writes on cancellation, stream errors, or closure.
 - Include the transport file in patch preflight, checksummed backups, rollback, and compatible CAM update preservation; retain support for legacy six-file backups.
 - Report the transport hook in installation status and clarify that disabling the image window leaves the transport fix installed.
 - Add synthetic loopback regression coverage for large and concurrent uploads, byte integrity, cancellation, early rejection, connection failure, and safe retries.
+- Validate the fix with 55 standalone tests, 488 pinned integration tests, and all six Windows/Linux/macOS with Node.js 24/26 CI combinations.
 
 ## 0.1.1 — 2026-12-05
 

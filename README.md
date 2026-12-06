@@ -47,7 +47,7 @@ This reduces **repeated image data in the request body**. The limit is intention
 - A writable CAM runtime directory and a persistent directory for this extension's bundle.
 - Restart Codex after installation or repair so the proxy and MCP updater load the changed code.
 
-Version 0.1.1 passed 53 standalone tests and 477 integration tests locally on Windows. Its [verified CI run](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. The subsequent HTTP/2 fix has separate local regression coverage; see [validation](docs/VALIDATION.md) for the tested versions and scope.
+The HTTP/2 fix included in version 0.1.2 passed 55 standalone tests and 488 integration tests locally on Windows. Its [verified CI run](https://github.com/AilinChan/codex-image-window/actions/runs/47611193576) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. See [validation](docs/VALIDATION.md) for the tested commit and scope.
 
 ## Install
 

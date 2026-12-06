@@ -19,7 +19,7 @@ git push -u origin main
 
 Replace `YOUR_ACCOUNT` with your account name. If `.git` already exists, skip `git init`. If an `origin` remote already exists, inspect it before changing it. Keep generated `dist/`, `.local/`, runtime backups, and configuration out of Git; the supplied `.gitignore` covers them.
 
-After CI has run successfully, create a release tag matching the version in `package.json` (for example, `v0.1.1`) and attach the corresponding ZIP and `.sha256` file from `dist/`. The checksummed ZIP is a portable source release, not a copy of the author's installed Codex profile. Keep previously published tags and assets intact when preparing a new version.
+After CI has run successfully, create a release tag matching the version in `package.json` (for example, `v0.1.2`) and attach the corresponding ZIP and `.sha256` file from `dist/`. The checksummed ZIP is a portable source release, not a copy of the author's installed Codex profile. Keep previously published tags and assets intact when preparing a new version.
 
 For a GitHub web upload, upload the **contents** of the project directory, including `.github/`, `.gitignore`, and `.gitattributes`. Do not upload the outer ZIP as a substitute for source files; the ZIP belongs in release assets.
 

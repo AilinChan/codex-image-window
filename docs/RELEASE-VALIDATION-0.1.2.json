@@ -1,0 +1,41 @@
+{
+  "project": "codex-image-window",
+  "version": "0.1.2",
+  "validatedOn": "2026-12-06",
+  "implementationCommit": "5890bd722b4529da6841b131af8b82490d7366cb",
+  "platform": "Windows",
+  "node": "26.13.1",
+  "standalone": { "passed": 55, "failed": 0 },
+  "integration": {
+    "upstreamVersion": "0.14.0",
+    "upstreamCommit": "de620b2f3a751ea0259aff064884e9305790ec94",
+    "passed": 488,
+    "failed": 0,
+    "mode": "immutable temporary Git export; synthetic fixtures and loopback upstream only"
+  },
+  "http2Regression": {
+    "casesPassed": 10,
+    "largeRequestBytes": 117245014,
+    "unmodifiedResult": "ERR_HTTP2_STREAM_ERROR / NGHTTP2_ENHANCE_YOUR_CALM",
+    "patchedResult": "HTTP 200; complete byte count and matching SHA-256",
+    "network": "localhost only",
+    "modelCalls": false
+  },
+  "releaseChecks": {
+    "sourceAllowlist": true,
+    "utf8": true,
+    "privateRuntimeFilesIncluded": false,
+    "realConversationDataIncluded": false
+  },
+  "ci": {
+    "githubRunId": 47611193576,
+    "githubRunUrl": "https://github.com/AilinChan/codex-image-window/actions/runs/47611193576",
+    "verifiedCommit": "5890bd722b4529da6841b131af8b82490d7366cb",
+    "verifiedOn": "2026-12-06",
+    "platforms": ["Windows", "Linux", "macOS"],
+    "nodeVersions": [24, 26],
+    "passedJobs": 6,
+    "conclusion": "success",
+    "scope": "Implementation commit before the version and release-documentation update. Final release-commit CI is linked in the GitHub release notes."
+  }
+}
