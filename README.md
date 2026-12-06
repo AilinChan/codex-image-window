@@ -33,6 +33,7 @@ These successful requests demonstrate that the window is active in real use; use
 - Limits repeated eligible images **within one turn**, including eligible copies retrieved for review.
 - Protects images until a complete, successful Responses stream is confirmed. HTTP 200 alone is insufficient.
 - Preserves pinned references, unindexed images, and images that have not yet been delivered successfully.
+- Sends HTTP/2 request bodies in 64 KiB chunks with backpressure, avoiding a large queued upload exhausting the session budget when response headers arrive early.
 - Supplies Chinese/English guidance for tasks involving multiple images: read at most the configured window size per batch, record image identifiers, key findings, and results, then continue within the user's authorization and checkpoints.
 - Reapplies its small hooks when CAM's own updater installs a compatible release.
 - Makes checksummed backups before changing runtime files and supports exact restoration.
@@ -46,7 +47,7 @@ This reduces **repeated image data in the request body**. The limit is intention
 - A writable CAM runtime directory and a persistent directory for this extension's bundle.
 - Restart Codex after installation or repair so the proxy and MCP updater load the changed code.
 
-Local Windows validation passed 53 standalone tests and 477 integration tests. The [verified CI run](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. See [validation](docs/VALIDATION.md) for the tested commit and scope.
+Version 0.1.1 passed 53 standalone tests and 477 integration tests locally on Windows. Its [verified CI run](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. The subsequent HTTP/2 fix has separate local regression coverage; see [validation](docs/VALIDATION.md) for the tested versions and scope.
 
 ## Install
 
@@ -90,7 +91,7 @@ lastHttp.rewrite.encodedAfter
 lastHttp.viewWindowResponse.completed
 ```
 
-`disable` turns off the extension for subsequent requests without disabling CAM or its updater. Re-run `install --keep <count>` to enable it with another window size (1–100).
+`disable` turns off the image window and its guidance for subsequent requests without disabling CAM or its updater. The HTTP/2 transport fix remains active until its code backup is restored. Re-run `install --keep <count>` to enable the window with another size (1–100).
 
 ## Updates and limitations
 

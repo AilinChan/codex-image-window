@@ -33,6 +33,7 @@
 - 同一轮连续工作时自动省略符合条件的旧图片，不必等下一条用户消息。
 - 只有完整 HTTP 响应和成功的 `response.completed` 事件才能确认送达；仅 HTTP 200 不够。
 - 首次送达的新图、固定参考图、无法确认索引的图片受保护。
+- HTTP/2 请求体按 64 KiB 分块发送，并遵循流的背压，避免大请求一次性进入发送队列后，在响应头提前到达时触发会话内存限制。
 - 提供中英文多图任务提示：每批最多读取窗口数量的图片，记录图片编号、关键发现和处理结论，再在已授权范围内自动继续；遵守用户要求的检查点。
 - 在 CAM 自带更新器升级后，对兼容版本重新应用补丁。
 - 修改前备份和校验，支持恢复具体一次补丁。
@@ -72,7 +73,7 @@ node bin/codex-image-window.mjs disable
 
 `status` 检查磁盘文件和配置，不能替代运行进程或真实请求验证。实际请求是否受益，可查看 CAM 请求统计中的 `lastHttp.rewrite.viewWindow`、`encodedBefore`、`encodedAfter` 和 `lastHttp.viewWindowResponse.completed`。
 
-`disable` 只关闭本扩展，后续请求恢复 CAM 原策略。再次运行 `install --keep 3` 可重新开启并改为 3 张；有效范围为 1–100。
+`disable` 关闭图片窗口及其任务提示，后续请求恢复 CAM 原选图策略；HTTP/2 传输修复仍然生效，恢复对应代码备份后才会撤销。再次运行 `install --keep 3` 可重新开启窗口并改为 3 张；有效范围为 1–100。
 
 恢复具体一次补丁代码：
 
@@ -104,7 +105,7 @@ npm run package
 npm run test:integration -- --upstream "/绝对路径/context-attachment-manager"
 ```
 
-测试在临时导出的副本中进行，不修改输入仓库或现有安装。Windows 本地验证通过 53 项独立测试和 477 项集成测试；[已核验的 CI 运行](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116)通过 Windows、Linux、macOS 与 Node.js 24／26 的全部六组检查。参见[验证说明](docs/VALIDATION.md)。
+测试在临时导出的副本中进行，不修改输入仓库或现有安装。0.1.1 版在 Windows 本地通过 53 项独立测试和 477 项集成测试；该版本[已核验的 CI 运行](https://github.com/ChanceMelin/codex-image-window/actions/runs/47514389116)通过 Windows、Linux、macOS 与 Node.js 24／26 的全部六组检查。后续 HTTP/2 修复另有本地回归验证，测试版本和范围见[验证说明](docs/VALIDATION.md)。
 
 ## 致谢
 

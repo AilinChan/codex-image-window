@@ -32,6 +32,8 @@ The installer emits three different backup fields. `backupDirectory` contains th
 
 An install copies the four runtime-bundle files out of the checkout into the persistent location. The source checkout may subsequently be moved. Keep the persistent bundle in place: CAM's update hook imports it by the registered absolute path.
 
+The patch also changes CAM's HTTP/2 sender in `src/core/engine/upstream.ts`. It sends 64 KiB chunks and waits for writable capacity before continuing. This file participates in the same anchor preflight, checksummed backup, rollback, and compatible-update preservation as the image-window hooks. `status.hooks.http2Backpressure` reports its on-disk marker; it does not establish which code a running engine has loaded. Existing six-file backups remain restorable and do not modify a transport file they did not originally include.
+
 ## Restart
 
 Fully exit and reopen Codex after changing runtime code. An existing proxy process or MCP service may keep its old imports in memory. The installer does not kill processes or interrupt active chats.
@@ -40,11 +42,11 @@ After restart, `status` confirms the disk setup. For live verification, inspect 
 
 ## Disable and restore
 
-`disable` writes `enabled: false` while retaining the configured window size. The proxy reads this setting on subsequent requests. It preserves the persistent bundle and backup records.
+`disable` writes `enabled: false` while retaining the configured window size. The proxy reads this setting on subsequent requests, disabling image omission and the window's task guidance. It preserves the persistent bundle, backup records, and HTTP/2 transport fix.
 
 `restore --backup-dir` restores exactly the files associated with one patch backup. It checks before/after hashes and refuses to overwrite unrelated later edits. The backup itself remains. It does not reverse a CAM version upgrade, change marketplace registration, remove other installation data, or restore all preferences.
 
-For complete removal of the active behavior, first run `disable`, then restore the relevant patch backup if desired, and restart Codex. Removing a registered bundle while a patched updater still imports it causes future repair failures; retain the bundle until no running or installed updater references it.
+To remove both the window and the transport changes, first run `disable`, restore the relevant code backup, and restart Codex. Each backup restores its own prior state; an upgrade backup may return to an older image-window installation rather than stock CAM. Removing a registered bundle while a patched updater still imports it causes future repair failures; retain the bundle until no running or installed updater references it.
 
 ## Common failures
 

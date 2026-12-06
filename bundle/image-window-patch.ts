@@ -11,8 +11,10 @@ const ADAPTER = "src/adapters/codex/";
 const ENGINE = `${ADAPTER}engine.ts`;
 const UPDATE = `${ADAPTER}update.ts`;
 const PROXY = "src/proxy.ts";
+const UPSTREAM = "src/core/engine/upstream.ts";
 const MODULES = ["image-window.ts", "image-window-update.ts", "image-window-response.ts"] as const;
-const TARGETS = [ENGINE, UPDATE, PROXY, ...MODULES.map((name) => `${ADAPTER}${name}`)];
+const TARGETS = [ENGINE, UPDATE, PROXY, UPSTREAM, ...MODULES.map((name) => `${ADAPTER}${name}`)];
+const LEGACY_TARGETS = TARGETS.filter((name) => name !== UPSTREAM);
 type Snapshot = { path: string; bytes: Buffer | null };
 type Change = Snapshot & { next: Buffer };
 type BackupEntry = { path: string; existed: boolean; beforeSha256: string | null; afterSha256: string | null };
@@ -80,6 +82,50 @@ const PROXY_INSERTIONS: Insertion[] = [
   { label: "uncompressed response preference", anchor: "      const beta = report?.experiment?.beta;\n", added: '      if (report?.viewWindow?.enabled) outgoing["accept-encoding"] = "identity";\n', marker: '      if (report?.viewWindow?.enabled) outgoing["accept-encoding"]', before: true },
   { label: "response completion evidence", anchor: "        const stream = answer.body;\n", added: '        observeViewWindowResponse(stream, headers, platform === "codex" && /\\/responses$/.test(path) ? report : null, (evidence) => { extra = { ...extra, viewWindowResponse: evidence }; });\n', marker: "        observeViewWindowResponse(" },
 ];
+const UPSTREAM_INSERTIONS: Insertion[] = [{
+  label: "bounded HTTP/2 upload",
+  anchor: "    if (out.body?.length) stream.end(out.body);\n",
+  marker: "// codex-image-window: send HTTP/2 bodies with backpressure.",
+  replace: true,
+  added: [
+    "    // codex-image-window: send HTTP/2 bodies with backpressure.",
+    "    // A queued large body can exhaust Node's HTTP/2 session budget when headers arrive early.",
+    "    if (signal.aborted) { cancel(); return; }",
+    "    if (out.body?.length) {",
+    "      const body = out.body;",
+    "      let offset = 0;",
+    "      let stopped = false;",
+    "      const stop = () => {",
+    "        stopped = true;",
+    '        stream.removeListener("drain", write);',
+    '        stream.removeListener("error", stop);',
+    '        stream.removeListener("close", stop);',
+    '        signal.removeEventListener("abort", stop);',
+    "      };",
+    "      const write = () => {",
+    "        if (stopped || signal.aborted || stream.destroyed || stream.closed || stream.writableEnded) { stop(); return; }",
+    "        try {",
+    "          while (offset < body.length) {",
+    "            const end = Math.min(offset + 64 * 1024, body.length);",
+    "            const chunk = body.subarray(offset, end);",
+    "            offset = end;",
+    '            if (!stream.write(chunk)) { stream.once("drain", write); return; }',
+    "          }",
+    "          stop();",
+    "          stream.end();",
+    "        } catch (error) {",
+    "          stop();",
+    "          stream.destroy(error instanceof Error ? error : new Error(String(error)));",
+    "        }",
+    "      };",
+    '      stream.once("error", stop);',
+    '      stream.once("close", stop);',
+    '      signal.addEventListener("abort", stop, { once: true });',
+    "      write();",
+    "    }",
+    "",
+  ].join("\n"),
+}];
 function count(text: string, needle: string): number { return text.split(needle).length - 1; }
 function patchText(bytes: Buffer, insertions: Insertion[], file: string): Buffer {
   const original = bytes.toString("utf8");
@@ -157,7 +203,8 @@ export function applyImageWindowPatch(pluginRoot: string, packageRoot: string): 
     const engine = byPath.get(ENGINE)!;
     const updater = byPath.get(UPDATE)!;
     const proxy = byPath.get(PROXY)!;
-    if (engine.bytes === null || updater.bytes === null || proxy.bytes === null) throw new Error("The plugin is missing the Codex engine, updater or proxy");
+    const upstream = byPath.get(UPSTREAM)!;
+    if (engine.bytes === null || updater.bytes === null || proxy.bytes === null || upstream.bytes === null) throw new Error("The plugin is missing the Codex engine, updater, proxy or upstream transport");
     // Preflight all source files and all anchors before writing target modules or code.
     required(join(bundle, "image-window-patch.ts"));
     const replacements = [
@@ -165,6 +212,7 @@ export function applyImageWindowPatch(pluginRoot: string, packageRoot: string): 
       { ...engine, next: patchText(engine.bytes, ENGINE_INSERTIONS, ENGINE) },
       { ...updater, next: patchText(updater.bytes, UPDATE_INSERTIONS, UPDATE) },
       { ...proxy, next: patchText(proxy.bytes, PROXY_INSERTIONS, PROXY) },
+      { ...upstream, next: patchText(upstream.bytes, UPSTREAM_INSERTIONS, UPSTREAM) },
     ];
     changes = replacements.filter((entry) => !equal(entry.bytes, entry.next));
     if (changes.length) {
@@ -195,7 +243,7 @@ export function restoreImageWindowBackup(backupDirectory: string): { restored: s
   const stored = directory(backupDirectory);
   const manifest = JSON.parse(required(join(stored, "manifest.json")).toString("utf8")) as Backup;
   if (manifest.formatVersion !== 1 || !isAbsolute(manifest.pluginRoot) || !isAbsolute(manifest.packageRoot) || !Array.isArray(manifest.files)
-    || manifest.files.length !== TARGETS.length || new Set(manifest.files.map((entry) => entry.path)).size !== TARGETS.length
+    || ![TARGETS, LEGACY_TARGETS].some((targets) => manifest.files.length === targets.length && new Set(manifest.files.map((entry) => entry.path)).size === targets.length && manifest.files.every((entry) => targets.includes(entry.path)))
     || manifest.files.some((entry) => !TARGETS.includes(entry.path))) throw new Error("Invalid image-window backup manifest");
   const target = directory(manifest.pluginRoot);
   checkPlugin(target);

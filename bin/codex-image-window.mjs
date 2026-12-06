@@ -29,7 +29,8 @@ install backs up configuration and registry, installs the persistent bundle,
 patches the selected plugin and enables the window. Re-running it is supported.
 Restart Codex completely after install or restore; this command never restarts it.
 status is read-only and reports files and hooks, not live process state.
-disable preserves the keep setting and takes effect on the next request.
+disable turns off the image window on the next request and preserves its keep
+setting. The HTTP/2 transport fix remains until the relevant code is restored.
 restore restores code only. Disable first if the window should stay off.
 Backups are retained and their paths are printed. No chats, marketplace settings
 or automatic-update switches are changed. No dependencies are downloaded.

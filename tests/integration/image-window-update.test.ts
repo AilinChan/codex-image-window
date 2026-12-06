@@ -37,6 +37,8 @@ const PROXY = 'import { recordRequest } from "./core/request-stats.ts";\n'
   + '        stream.on("end", () => finish());\n'
   + '}\n';
 
+const UPSTREAM = "export function send(stream: any, out: any, signal: AbortSignal) {\n  const cancel = () => stream.close();\n    if (out.body?.length) stream.end(out.body);\n}\n";
+
 function fixture(t: TestContext, eol = "\n") {
   const scratch = mkdtempSync(join(tmpdir(), "cam-image-window-update-"));
   t.after(() => {
@@ -49,6 +51,7 @@ function fixture(t: TestContext, eol = "\n") {
   const data = join(scratch, "data");
   const adapter = join(plugin, "src", "adapters", "codex");
   mkdirSync(adapter, { recursive: true });
+  mkdirSync(join(plugin, "src", "core", "engine"), { recursive: true });
   mkdirSync(join(plugin, ".codex-plugin"), { recursive: true });
   mkdirSync(bundle);
   mkdirSync(data);
@@ -58,6 +61,7 @@ function fixture(t: TestContext, eol = "\n") {
   writeFileSync(join(adapter, "engine.ts"), engineText);
   writeFileSync(join(adapter, "update.ts"), updateText);
   writeFileSync(join(plugin, "src", "proxy.ts"), PROXY.replaceAll("\n", eol));
+  writeFileSync(join(plugin, "src", "core", "engine", "upstream.ts"), UPSTREAM.replaceAll("\n", eol));
   writeFileSync(join(bundle, "image-window.ts"), POLICY);
   writeFileSync(join(bundle, "image-window-update.ts"), readFileSync(updater));
   writeFileSync(join(bundle, "image-window-patch.ts"), readFileSync(patcher));
@@ -76,10 +80,13 @@ test("a new upstream version receives the policy and updater hooks without losin
   const f = fixture(t, "\r\n");
   const result = applyImageWindowPatch(f.plugin, f.bundle);
   assert.equal(result.changed, true);
-  assert.equal(result.files.length, 6);
+  assert.equal(result.files.length, 7);
   assert.ok(result.backupDirectory);
   const engine = readFileSync(join(f.adapter, "engine.ts"), "utf8");
   const update = readFileSync(join(f.adapter, "update.ts"), "utf8");
+  const transport = readFileSync(join(f.plugin, "src", "core", "engine", "upstream.ts"), "utf8");
+  assert.ok(transport.includes("// codex-image-window: send HTTP/2 bodies with backpressure."));
+  assert.ok(!transport.replaceAll("\r\n", "").includes("\n"), "transport CRLF is preserved");
   assert.ok(engine.includes('export const upstreamAddition = "new-version-behavior";'));
   assert.ok(engine.includes("const viewWindow = selection.auto && !origin ? applyViewWindow("));
   assert.ok(engine.includes("  items = addViewWindowNote(items, viewWindow, currentLang());\r\n"));
@@ -114,9 +121,10 @@ test("repair is idempotent, and a newer policy bundle updates only its own modul
   assert.equal(readFileSync(join(f.adapter, "engine.ts"), "base64"), before[join("src", "adapters", "codex", "engine.ts")]);
 });
 
-for (const broken of ["engine", "updater", "proxy", "response-header", "workflow", "ambiguous", "partial"]) {
+for (const broken of ["engine", "updater", "proxy", "upstream", "response-header", "workflow", "ambiguous", "partial"]) {
   test(`incompatible ${broken} leaves every plugin file unchanged and records diagnostics`, (t) => {
     const f = fixture(t);
+    if (broken === "upstream") writeFileSync(join(f.plugin, "src", "core", "engine", "upstream.ts"), UPSTREAM.replace("stream.end(out.body)", "stream.end(changedBody)"));
     if (broken === "engine") writeFileSync(join(f.adapter, "engine.ts"), ENGINE.replace("const awaiting", "const waiting"));
     if (broken === "updater") writeFileSync(join(f.adapter, "update.ts"), UPDATE.replace("return installed;", "return installedVersion;"));
     if (broken === "proxy") writeFileSync(join(f.plugin, "src", "proxy.ts"), PROXY.replace("const stream = answer.body;", "const stream = answer.response;"));
@@ -147,7 +155,7 @@ test("restoring a backup returns exact bytes and removes only modules introduced
   const before = snapshot(f.plugin);
   const result = applyImageWindowPatch(f.plugin, f.bundle);
   const restored = restoreImageWindowBackup(result.backupDirectory!);
-  assert.equal(restored.restored.length, 6);
+  assert.equal(restored.restored.length, 7);
   assert.deepEqual(snapshot(f.plugin), before);
   assert.ok(existsSync(join(result.backupDirectory!, "manifest.json")), "restore retains the backup");
 });

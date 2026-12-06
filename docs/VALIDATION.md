@@ -8,7 +8,7 @@ All committed fixtures are synthetic. Tests do not call a model, upload user doc
 
 ## Pinned integration
 
-`npm run test:integration -- --upstream <checkout>` exports CAM commit `de620b2f3a751ea0259aff064884e9305790ec94` using Git, applies the published bundle to the exported runtime, installs the four extension tests into the export, and runs the upstream `node --test` suite. Uncommitted changes in the input checkout are not copied.
+`npm run test:integration -- --upstream <checkout>` exports CAM commit `de620b2f3a751ea0259aff064884e9305790ec94` using Git, applies the published bundle to the exported runtime, copies the extension's integration test files into the export, and runs the upstream `node --test` suite. Uncommitted changes in the input checkout are not copied.
 
 The original development run passed **477 tests** on Windows with Node.js 26.13.1. Preparing version 0.1.1 reran and passed **53 standalone tests** and **477 integration tests** on the same platform and Node.js version. The release package is validated against the same immutable export; the release-validation record documents that run. Version 0.1.1 generalizes the task guidance and updates documentation and packaging metadata; image-selection and successful-delivery checks are unchanged from 0.1.0.
 
@@ -19,6 +19,18 @@ Coverage includes first-exposure protection, repeated image content at a new occ
 The loopback HTTP test starts the real proxy against a plaintext local upstream by replacing only outbound TLS in a child fixture. Its requests contain generated PNGs and synthetic chat identifiers. The upstream measures the received bytes rather than relying only on a planned image count.
 
 ## Synthetic measurement
+
+### HTTP/2 upload regression
+
+On 2026-12-06, the unreleased patch passed **55 standalone tests** and **488 pinned integration tests** locally on Windows with Node.js 26.13.1, including 10 dedicated HTTP/2 upload cases. The same 117,245,014-byte regression case failed on the unmodified pinned CAM source with `ERR_HTTP2_STREAM_ERROR / NGHTTP2_ENHANCE_YOUR_CALM` and passed with the patch, with matching byte count and SHA-256 digest. These are local results; the historical CI run above does not cover this patch.
+
+The unreleased transport fix is tested against the actual patched CAM sender with a loopback HTTP/2 server. The principal fixture uploads 117,245,014 synthetic bytes while the server sends response headers immediately and pauses body reads for 200 ms. Before the fix, queuing the complete body with `stream.end(body)` reproduced `NGHTTP2_ENHANCE_YOUR_CALM` on Windows with Node.js 26.13.1 and CAM's unchanged 64 MiB session budget.
+
+The replacement writes at most 64 KiB per chunk and waits for `drain` when `write()` returns false. Tests compare the complete received byte count and SHA-256 digest, and cover empty/small bodies, cancellation during backpressure, an already-aborted signal with a pooled connection, resets before and after headers, connection loss, concurrent large uploads, a single safe `REFUSED_STREAM` retry, and an early complete rejection. Terminated uploads must have no pending upload `drain` listener.
+
+This addresses the reproduced local HTTP/2 send-queue failure. It does not change image eligibility, shrink the body itself, remove upstream request-size limits, or establish that every HTTP/2 error or persistent thinking incident has the same cause. All traffic in these transport tests stays on localhost; no model calls or user images are used.
+
+### Image window
 
 In the version 0.1.0 development fixture with 40 generated images and that version's workflow note:
 

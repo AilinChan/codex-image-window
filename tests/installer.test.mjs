@@ -29,6 +29,8 @@ function upstream(root, version = "0.14.0") {
   writeFileSync(join(root, "src", "adapters", "codex", "engine.ts"), ENGINE);
   writeFileSync(join(root, "src", "adapters", "codex", "update.ts"), UPDATE);
   writeFileSync(join(root, "src", "proxy.ts"), PROXY);
+  mkdirSync(join(root, "src", "core", "engine"), { recursive: true });
+  writeFileSync(join(root, "src", "core", "engine", "upstream.ts"), "export function send(stream: any, out: any, signal: AbortSignal) {\n  const cancel = () => stream.close();\n    if (out.body?.length) stream.end(out.body);\n}\n");
   return root;
 }
 function fixture(t) {
