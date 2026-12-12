@@ -84,11 +84,15 @@ async function freePort() {
 
 async function readStatus(port) {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/__iwu/status`, { signal: AbortSignal.timeout(750) });
+    const response = await fetch(`http://127.0.0.1:${port}/__iwu/status`, {
+      headers: { connection: "close" },
+      signal: AbortSignal.timeout(750),
+    });
     if (!response.ok) return null;
     return await response.json();
   } catch (error) {
-    if (["ECONNREFUSED", "ECONNRESET"].includes(error?.cause?.code) || ["ECONNREFUSED", "ECONNRESET"].includes(error?.code)) return null;
+    // SIGTERM can close an accepted probe before it receives a response.
+    if ([error?.cause?.code, error?.code].some(code => ["ECONNREFUSED", "ECONNRESET", "UND_ERR_SOCKET"].includes(code))) return null;
     throw error;
   }
 }
