@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-12-12T08:00:04.309Z",
+  "runtime": {
+    "version": "0.2.0",
+    "sourceSha256": "7aa50a35f81ee037bb3816842fa5ffa111174ad6db5d99cf04dd3b7a8217eae5",
+    "node": "v26.13.1",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "scenario": {
+    "requests": 20,
+    "images": 20,
+    "imagesAddedPerRequest": 1,
+    "explicitUserTurns": 1,
+    "keepLatest": 5,
+    "imageFormat": "PNG RGBA8 128x128; PNG deflate level 0",
+    "imageBytes": 65737,
+    "imageSetSha256": "f825d192cfa569e992f1cbb6d058158bc31f21812d7d353933ca36e6e85c33f8",
+    "completion": "HTTP 200 + complete response.completed SSE consumed after every request"
+  },
+  "cumulative": {
+    "baselineBytes": 18459656,
+    "pluginBytes": 7955456,
+    "bytesReductionPercent": 56.9036,
+    "baselineImageTransmissions": 210,
+    "pluginImageTransmissions": 90,
+    "imageTransmissionsReductionPercent": 57.1429,
+    "placeholders": 120
+  },
+  "finalRequest": {
+    "baselineBytes": 1757898,
+    "pluginBytes": 444873,
+    "bytesReductionPercent": 74.6929,
+    "baselineImages": 20,
+    "pluginImages": 5,
+    "placeholders": 15
+  },
+  "verified": {
+    "newImagesSentInFull": 20,
+    "retainedImagesUnmodified": true,
+    "originalsRetrievedOverMcpStdio": 15,
+    "allRetrievedSha256Matched": true
+  },
+  "scope": "Synthetic local HTTP payload test of the actual proxy and MCP server. Counts JSON request-body bytes received by the mock upstream, excluding HTTP headers, response bytes, and the separate retrieval check. Measures neither provider token usage, prompt-cache hits, billing, model quality, nor latency. No external API or user configuration is used.",
+  "requests": [
+    {
+      "request": 1,
+      "baselineBytes": 88072,
+      "pluginBytes": 88072,
+      "baselineImages": 1,
+      "pluginImages": 1,
+      "placeholders": 0,
+      "newImagePreserved": true
+    },
+    {
+      "request": 2,
+      "baselineBytes": 175957,
+      "pluginBytes": 175957,
+      "baselineImages": 2,
+      "pluginImages": 2,
+      "placeholders": 0,
+      "newImagePreserved": true
+    },
+    {
+      "request": 3,
+      "baselineBytes": 263842,
+      "pluginBytes": 263842,
+      "baselineImages": 3,
+      "pluginImages": 3,
+      "placeholders": 0,
+      "newImagePreserved": true
+    },
+    {
+      "request": 4,
+      "baselineBytes": 351727,
+      "pluginBytes": 351727,
+      "baselineImages": 4,
+      "pluginImages": 4,
+      "placeholders": 0,
+      "newImagePreserved": true
+    },
+    {
+      "request": 5,
+      "baselineBytes": 439612,
+      "pluginBytes": 439612,
+      "baselineImages": 5,
+      "pluginImages": 5,
+      "placeholders": 0,
+      "newImagePreserved": true
+    },
+    {
+      "request": 6,
+      "baselineBytes": 527497,
+      "pluginBytes": 439962,
+      "baselineImages": 6,
+      "pluginImages": 5,
+      "placeholders": 1,
+      "newImagePreserved": true
+    },
+    {
+      "request": 7,
+      "baselineBytes": 615382,
+      "pluginBytes": 440312,
+      "baselineImages": 7,
+      "pluginImages": 5,
+      "placeholders": 2,
+      "newImagePreserved": true
+    },
+    {
+      "request": 8,
+      "baselineBytes": 703267,
+      "pluginBytes": 440662,
+      "baselineImages": 8,
+      "pluginImages": 5,
+      "placeholders": 3,
+      "newImagePreserved": true
+    },
+    {
+      "request": 9,
+      "baselineBytes": 791152,
+      "pluginBytes": 441012,
+      "baselineImages": 9,
+      "pluginImages": 5,
+      "placeholders": 4,
+      "newImagePreserved": true
+    },
+    {
+      "request": 10,
+      "baselineBytes": 879038,
+      "pluginBytes": 441363,
+      "baselineImages": 10,
+      "pluginImages": 5,
+      "placeholders": 5,
+      "newImagePreserved": true
+    },
+    {
+      "request": 11,
+      "baselineBytes": 966924,
+      "pluginBytes": 441714,
+      "baselineImages": 11,
+      "pluginImages": 5,
+      "placeholders": 6,
+      "newImagePreserved": true
+    },
+    {
+      "request": 12,
+      "baselineBytes": 1054810,
+      "pluginBytes": 442065,
+      "baselineImages": 12,
+      "pluginImages": 5,
+      "placeholders": 7,
+      "newImagePreserved": true
+    },
+    {
+      "request": 13,
+      "baselineBytes": 1142696,
+      "pluginBytes": 442416,
+      "baselineImages": 13,
+      "pluginImages": 5,
+      "placeholders": 8,
+      "newImagePreserved": true
+    },
+    {
+      "request": 14,
+      "baselineBytes": 1230582,
+      "pluginBytes": 442767,
+      "baselineImages": 14,
+      "pluginImages": 5,
+      "placeholders": 9,
+      "newImagePreserved": true
+    },
+    {
+      "request": 15,
+      "baselineBytes": 1318468,
+      "pluginBytes": 443118,
+      "baselineImages": 15,
+      "pluginImages": 5,
+      "placeholders": 10,
+      "newImagePreserved": true
+    },
+    {
+      "request": 16,
+      "baselineBytes": 1406354,
+      "pluginBytes": 443469,
+      "baselineImages": 16,
+      "pluginImages": 5,
+      "placeholders": 11,
+      "newImagePreserved": true
+    },
+    {
+      "request": 17,
+      "baselineBytes": 1494240,
+      "pluginBytes": 443820,
+      "baselineImages": 17,
+      "pluginImages": 5,
+      "placeholders": 12,
+      "newImagePreserved": true
+    },
+    {
+      "request": 18,
+      "baselineBytes": 1582126,
+      "pluginBytes": 444171,
+      "baselineImages": 18,
+      "pluginImages": 5,
+      "placeholders": 13,
+      "newImagePreserved": true
+    },
+    {
+      "request": 19,
+      "baselineBytes": 1670012,
+      "pluginBytes": 444522,
+      "baselineImages": 19,
+      "pluginImages": 5,
+      "placeholders": 14,
+      "newImagePreserved": true
+    },
+    {
+      "request": 20,
+      "baselineBytes": 1757898,
+      "pluginBytes": 444873,
+      "baselineImages": 20,
+      "pluginImages": 5,
+      "placeholders": 15,
+      "newImagePreserved": true
+    }
+  ]
+}

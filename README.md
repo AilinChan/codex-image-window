@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md)
 
 Codex Image Window keeps recent tool images available while replacing older, already-delivered images with retrievable IDs. It runs locally as a Codex plugin: a loopback Responses API proxy handles the image window, and the `iwu_view_image` MCP tool returns cached originals.
 
-[Quick start](#quick-start) · [Image behavior](#image-behavior) · [Configuration](#configuration) · [Development](#development)
+[How it works](#how-it-works) · [Measured benefits](#measured-benefits) · [Quick start](#quick-start) · [Image behavior](#image-behavior) · [Configuration](#configuration)
 
 ## What it does
 
@@ -22,6 +22,41 @@ Codex Image Window keeps recent tool images available while replacing older, alr
 | Provider following | Checks supported Codex provider URLs at startup and every second, maintaining a separate local route for each upstream. |
 | Local storage | Stores originals and route mappings outside the versioned plugin cache. |
 | Small runtime | Uses Node.js built-in modules, with **zero third-party npm dependencies**. |
+
+## How it works
+
+**Replace older, delivered images with stable placeholders, keep recent originals, and retrieve earlier originals by ID.** Codex sends requests through a local proxy. The proxy caches originals, rewrites eligible image content on its way upstream, and relays the response to Codex. The `iwu_view_image` tool retrieves originals from the local cache.
+
+Services with prompt caching can reuse an identical prefix at the start of a request; image content and ordering also affect that match. OpenAI's [Prompt Caching 101](https://github.com/openai/openai-cookbook/blob/main/examples/Prompt_Caching101.ipynb) demonstrates this with text, tools, and images. Once this plugin replaces an older image with a stable ID, later eligible requests use the same placeholder, keeping that part consistent.
+
+![How it works: prefix comparison for full resends, re-encoding, history reduction, and the rolling image window](docs/images/how-it-works.en.svg)
+
+Each row compares a strategy with its own preceding request within one user turn. Block widths show order, not size. With a window of 5 and image 7 newly added, image 1 was already a placeholder in the preceding request and stays unchanged; image 2 becomes a placeholder for the first time; images 3–7 remain full originals. **Content after the first replacement no longer forms an identical prefix with the preceding request**, so the orange suffix includes recent images that remain unchanged. The diagram shows content equality; actual cache reuse is determined by the upstream service.
+
+A “current turn” means the tool-call sequence after the last explicit user message. New images are sent in full and only become eligible for replacement after a complete successful response. Images from earlier user turns, user uploads, and other tools' outputs stay unchanged.
+
+## Measured benefits
+
+The plugin reduces repeated original-image payloads during consecutive image reads while preserving first exposure and access to cached originals. These measurements were taken on **2026-12-12** using the **v0.2.0** source: the actual HTTP proxy connected to a local mock Responses upstream, with 20 consecutive requests in one user turn, adding one distinct 128 × 128 RGBA PNG per request, generated with PNG deflate level 0. Each image was **65,737 bytes**, and the window was **5**. Each request received HTTP 200 and a complete `response.completed` SSE stream before the next request began.
+
+| Metric | Full resend | Plugin enabled | Reduction |
+| --- | ---: | ---: | ---: |
+| Full-image transmissions across 20 requests | 210 | 90 | **57.14%** |
+| Total JSON request-body bytes across 20 requests | 18,459,656 | 7,955,456 | **56.90%** |
+| Full images in request 20 | 20 | 5 | **75.00%** |
+| JSON request-body bytes in request 20 | 1,757,898 | 444,873 | **74.69%** |
+
+The first 5 requests retained every image; from request 6 onward, older images became placeholders. Request 20 contained **5 full images and 15 placeholders**. All 20 new images were sent intact on first exposure, and every retained image was unchanged. All 15 replaced originals were retrieved through actual MCP stdio calls, with SHA-256 matching the originals. Two independent runs produced identical per-request measurements.
+
+The counts cover JSON request bodies received upstream, excluding HTTP headers, response data, and the separate retrieval check; revisiting an image transfers its original again. These percentages describe payload reductions for this fixed input, not reductions in model tokens, cost, cache misses, or latency. Image size, batch size, request text, and retrieval frequency affect actual benefits.
+
+Reproduce from the repository directory:
+
+```sh
+node scripts/benchmark-images.mjs
+```
+
+The [benchmark script](https://github.com/AilinChan/codex-image-window/blob/main/scripts/benchmark-images.mjs) uses Node.js built-ins, calls no external model API, and does not read or modify the user's Codex configuration. The [per-request measurements](https://github.com/AilinChan/codex-image-window/blob/main/docs/benchmarks/image-window-v0.2.0.json) include the environment, source and image-set SHA-256 hashes, request counts, and original-image retrieval checks.
 
 ## Quick start
 
@@ -147,3 +182,5 @@ scripts/                     Release construction and verification
 ## License and acknowledgments
 
 [MIT License](LICENSE). The rolling-window idea is inspired by [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager). This package provides its own local proxy and MCP runtime.
+
+Special thanks to [千刀佬 (LINUX DO: @andrew-hh)](https://linux.do/u/andrew-hh/summary) for providing ChatGPT API support, and to [sub.omniai.cc](https://sub.omniai.cc) for providing API support.

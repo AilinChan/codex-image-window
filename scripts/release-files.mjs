@@ -6,6 +6,7 @@ export const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const topFiles = [
   '.agents/plugins/marketplace.json', '.codex-plugin/plugin.json', '.mcp.json',
   'LICENSE', 'README.md', 'README.zh-CN.md', 'mcp.json', 'package.json', 'plugin.json',
+  'docs/images/how-it-works.en.svg', 'docs/images/how-it-works.zh-CN.svg',
 ];
 
 /** Runtime-only allowlist: developer tools and local data never enter the ZIP. */

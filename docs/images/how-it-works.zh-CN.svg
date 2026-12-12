@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="646" viewBox="0 0 1040 646" role="img" aria-labelledby="title desc"><title id="title">下一次请求：哪些内容保持不变</title><desc id="desc">示例：同一用户轮次已送达 6 张工具图片，再新增第 7 张；窗口大小为 5。 第 1 张保持占位符；第 2 张首次替换；第 3–7 张原图构成最近 5 张窗口。 仅示意前缀相同性，不代表实测缓存命中；缓存是否复用由上游服务决定。</desc><defs><pattern id="stripes" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(42)"><rect width="10" height="10" fill="#ef7541"/><rect width="3" height="10" fill="#f7b095"/></pattern><g id="original"><rect x="-10" y="-9" width="20" height="18" rx="2" fill="#fff"/><circle cx="4" cy="-4" r="2" fill="#516173"/><path d="M-7 6 -2-2 2 3 5 0 8 6Z" fill="#516173"/></g><g id="placeholder"><rect x="-15" y="-7" width="30" height="14" rx="5" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="3 2"/></g></defs><style>text{font-family:'Segoe UI','Microsoft YaHei','Noto Sans CJK SC',Arial,sans-serif;fill:#172533} .title{font-size:24px;font-weight:700}.sub{font-size:15px;fill:#4d5b68}.legend{font-size:14px}.heading{font-size:17px;font-weight:650}.note{font-size:14px;fill:#4d5b68}.number{font-size:12px;fill:#fff;font-weight:600}.foot{font-size:14px;fill:#52616f}</style><rect width="1040" height="646" fill="#fff"/><text x="32" y="39" class="title">下一次请求：哪些内容保持不变</text><text x="32" y="65" class="sub">示例：同一用户轮次已送达 6 张工具图片，再新增第 7 张；窗口大小为 5。</text>
+<rect x="32" y="85" width="28" height="18" rx="4" fill="#2d79d7"/><text x="68" y="99" class="legend">连续相同前缀</text>
+<rect x="210" y="85" width="28" height="18" rx="4" fill="url(#stripes)"/><text x="246" y="99" class="legend">从首次改动处起的后缀</text>
+<rect x="462" y="85" width="28" height="18" rx="4" fill="#e5e4df"/><text x="498" y="99" class="legend">新增内容</text>
+<rect x="626" y="84" width="32" height="20" rx="4" fill="#2d79d7"/><use href="#original" transform="translate(642 94) scale(.75)"/><text x="666" y="99" class="legend">原图</text><rect x="778" y="84" width="38" height="20" rx="4" fill="#2d79d7"/><use href="#placeholder" transform="translate(797 94) scale(.8)"/><text x="824" y="99" class="legend">占位符</text><rect x="20" y="124" width="1000" height="456" rx="12" fill="#fbfcfd" stroke="#d7dce2"/>
+<text x="44" y="156" class="heading">完整重发</text>
+<rect x="44" y="170" width="132" height="40" rx="4" fill="#2d79d7"/><text x="52" y="184" class="number">1</text><use href="#original" transform="translate(110 193)"/>
+<rect x="180" y="170" width="132" height="40" rx="4" fill="#2d79d7"/><text x="188" y="184" class="number">2</text><use href="#original" transform="translate(246 193)"/>
+<rect x="316" y="170" width="132" height="40" rx="4" fill="#2d79d7"/><text x="324" y="184" class="number">3</text><use href="#original" transform="translate(382 193)"/>
+<rect x="452" y="170" width="132" height="40" rx="4" fill="#2d79d7"/><text x="460" y="184" class="number">4</text><use href="#original" transform="translate(518 193)"/>
+<rect x="588" y="170" width="132" height="40" rx="4" fill="#2d79d7"/><text x="596" y="184" class="number">5</text><use href="#original" transform="translate(654 193)"/>
+<rect x="724" y="170" width="132" height="40" rx="4" fill="#2d79d7"/><text x="732" y="184" class="number">6</text><use href="#original" transform="translate(790 193)"/>
+<rect x="860" y="170" width="132" height="40" rx="4" fill="#e5e4df"/><text x="868" y="184" class="number" style="fill:#52616f">7 · 新增</text><use href="#original" transform="translate(926 193)"/>
+<text x="44" y="234" class="note">已有图片保持原样；每次请求仍携带全部原图。</text>
+<text x="44" y="261" class="heading">重新编码此前图片（编码内容发生变化时）</text>
+<rect x="44" y="275" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="52" y="289" class="number">1</text><use href="#original" transform="translate(110 298)"/>
+<rect x="180" y="275" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="188" y="289" class="number">2</text><use href="#original" transform="translate(246 298)"/>
+<rect x="316" y="275" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="324" y="289" class="number">3</text><use href="#original" transform="translate(382 298)"/>
+<rect x="452" y="275" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="460" y="289" class="number">4</text><use href="#original" transform="translate(518 298)"/>
+<rect x="588" y="275" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="596" y="289" class="number">5</text><use href="#original" transform="translate(654 298)"/>
+<rect x="724" y="275" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="732" y="289" class="number">6</text><use href="#original" transform="translate(790 298)"/>
+<rect x="860" y="275" width="132" height="40" rx="4" fill="#e5e4df"/><text x="868" y="289" class="number" style="fill:#52616f">7 · 新增</text><use href="#original" transform="translate(926 298)"/>
+<text x="44" y="339" class="note">从第一张被改变的图片起，不再与上一请求构成连续相同前缀。</text>
+<text x="44" y="366" class="heading">在本次请求中删减历史或替换为摘要</text>
+<rect x="44" y="380" width="268" height="40" rx="4" fill="url(#stripes)"/><rect x="48" y="384" width="260" height="32" rx="3" fill="#fff7f2" stroke="#c85c32" stroke-dasharray="4 3"/><text x="178" y="405" text-anchor="middle" class="legend">删减 / 摘要</text>
+<rect x="316" y="380" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="324" y="394" class="number">3</text><use href="#original" transform="translate(382 403)"/>
+<rect x="452" y="380" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="460" y="394" class="number">4</text><use href="#original" transform="translate(518 403)"/>
+<rect x="588" y="380" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="596" y="394" class="number">5</text><use href="#original" transform="translate(654 403)"/>
+<rect x="724" y="380" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="732" y="394" class="number">6</text><use href="#original" transform="translate(790 403)"/>
+<rect x="860" y="380" width="132" height="40" rx="4" fill="#e5e4df"/><text x="868" y="394" class="number" style="fill:#52616f">7 · 新增</text><use href="#original" transform="translate(926 403)"/>
+<text x="44" y="444" class="note">较早位置的内容改变；后续原图即使没变，也位于改动位置之后。</text>
+<rect x="30" y="452" width="980" height="116" rx="9" fill="#fff" stroke="#2d79d7" stroke-width="1.6"/>
+<text x="44" y="477" class="heading">本插件：已送达的旧图 → 稳定 ID 占位符</text>
+<rect x="44" y="491" width="132" height="40" rx="4" fill="#2d79d7"/><text x="52" y="505" class="number">1</text><use href="#placeholder" transform="translate(110 514)"/>
+<rect x="180" y="491" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="188" y="505" class="number">2</text><use href="#placeholder" transform="translate(246 514)"/>
+<rect x="316" y="491" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="324" y="505" class="number">3</text><use href="#original" transform="translate(382 514)"/>
+<rect x="452" y="491" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="460" y="505" class="number">4</text><use href="#original" transform="translate(518 514)"/>
+<rect x="588" y="491" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="596" y="505" class="number">5</text><use href="#original" transform="translate(654 514)"/>
+<rect x="724" y="491" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="732" y="505" class="number">6</text><use href="#original" transform="translate(790 514)"/>
+<rect x="860" y="491" width="132" height="40" rx="4" fill="#e5e4df"/><text x="868" y="505" class="number" style="fill:#52616f">7 · 新增</text><use href="#original" transform="translate(926 514)"/>
+<text x="44" y="555" class="note">第 1 张保持占位符；第 2 张首次替换；第 3–7 张原图构成最近 5 张窗口。</text>
+<text x="32" y="607" class="foot">仅示意前缀相同性，不代表实测缓存命中；缓存是否复用由上游服务决定。</text><text x="32" y="630" class="foot">仅处理当前用户轮次内的合格 view_image 输出；新图首次完整发送，缓存原图可按 ID 回看。</text></svg>

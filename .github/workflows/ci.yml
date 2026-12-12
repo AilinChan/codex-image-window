@@ -28,6 +28,8 @@ jobs:
         run: node tests/run.mjs
       - name: Provider switching through the real proxy process
         run: node tests/live-smoke.mjs --routing-only
+      - name: Reproduce image payload measurements
+        run: node scripts/benchmark-images.mjs
       - name: Inspect runtime release
         run: node scripts/check-release.mjs
       - name: Build minimal plugin ZIP
