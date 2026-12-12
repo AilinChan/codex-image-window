@@ -16,7 +16,7 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
         node: [24, 26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,18 +24,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - name: Standalone tests
-        run: npm test
-      - name: Release privacy and encoding checks
-        run: npm run check:release
-      - name: Obtain pinned upstream test source
-        uses: actions/checkout@v4
-        with:
-          repository: chipfighter/context-attachment-manager
-          ref: de620b2f3a751ea0259aff064884e9305790ec94
-          path: .upstream
-          persist-credentials: false
-      - name: Full integration regression
-        run: npm run test:integration -- --upstream .upstream
-      - name: Build source ZIP
-        run: npm run package
+      - name: Runtime and release regression tests
+        run: node tests/run.mjs
+      - name: Provider switching through the real proxy process
+        run: node tests/live-smoke.mjs --routing-only
+      - name: Inspect runtime release
+        run: node scripts/check-release.mjs
+      - name: Build minimal plugin ZIP
+        run: node scripts/package.mjs
+      - name: Verify ZIP with an independent reader
+        shell: pwsh
+        run: ./scripts/verify-package.ps1

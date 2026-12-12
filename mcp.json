@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "iwu-image-window": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/src/mcp-server.mjs"],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": { "IWU_FOLLOW_CONFIG": "1", "IWU_DETACH_PROXY": "1", "IWU_PROXY_PORT": "17894" }
+    }
+  }
+}

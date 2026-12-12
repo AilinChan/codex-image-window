@@ -1,18 +1,23 @@
 {
   "name": "codex-image-window",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
-  "description": "A rolling image window for Context Attachment Manager that reduces repeated image payloads in Codex conversations and tasks.",
+  "description": "Standalone local Responses proxy and MCP image retrieval server for Codex custom providers.",
   "type": "module",
-  "license": "MIT",
-  "engines": { "node": ">=24" },
-  "bin": { "codex-image-window": "bin/codex-image-window.mjs" },
-  "scripts": {
-    "test": "node scripts/test.mjs",
-    "test:integration": "node scripts/integration.mjs",
-    "check:release": "node scripts/check-release.mjs",
-    "package": "node scripts/package.mjs"
+  "engines": {
+    "node": ">=24"
   },
-  "files": ["bin/", "lib/", "bundle/", "scripts/", "tests/", "docs/", ".github/", "README.md", "README.zh-CN.md", "LICENSE", "NOTICE.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"],
-  "keywords": ["codex", "context-attachment-manager", "images", "conversations", "context-management"]
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AilinChan/codex-image-window.git"
+  },
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "test:routing": "node tests/live-smoke.mjs --routing-only",
+    "check:release": "node scripts/check-release.mjs",
+    "package": "node scripts/package.mjs",
+    "proxy": "node src/proxy.mjs",
+    "mcp": "node src/mcp-server.mjs"
+  }
 }

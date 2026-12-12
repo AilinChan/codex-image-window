@@ -1,0 +1,277 @@
+import { createHash } from "node:crypto";
+
+const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+function stringHeader(request, name) {
+  const headers = request?.headers ?? {};
+  const entry = Object.entries(headers).find(([key]) => key.toLowerCase() === name);
+  const value = entry?.[1];
+  return Array.isArray(value) ? value : value === undefined ? [] : [value];
+}
+
+function identity(request, body) {
+  const threads = [];
+  const turns = [];
+  const add = (target, value) => {
+    if (value === undefined || value === null || value === "") return;
+    if (!validId(value)) throw new Error("invalid-explicit-identity");
+    target.push(value);
+  };
+  for (const name of ["x-codex-conversation-id", "x-codex-session-id"]) {
+    const values = stringHeader(request, name);
+    if (values.length > 1) throw new Error("duplicate-identity-header");
+    if (values.length) add(threads, values[0]);
+  }
+  const headerTurns = stringHeader(request, "x-codex-turn-id");
+  if (headerTurns.length > 1) throw new Error("duplicate-turn-header");
+  if (headerTurns.length) add(turns, headerTurns[0]);
+
+  const metadataHeaders = stringHeader(request, "x-codex-turn-metadata");
+  if (metadataHeaders.length > 1) throw new Error("duplicate-turn-metadata-header");
+  if (metadataHeaders.length) {
+    const metadataHeader = metadataHeaders[0];
+    if (typeof metadataHeader !== "string" || metadataHeader.length > 16_384) throw new Error("invalid-turn-metadata-header");
+    try {
+      const metadata = JSON.parse(metadataHeader);
+      if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) throw new Error("invalid-turn-metadata");
+      add(threads, metadata.thread_id);
+      add(turns, metadata.turn_id);
+    } catch { throw new Error("invalid-turn-metadata-header"); }
+  }
+
+  const metadata = body?.metadata;
+  add(threads, body?.conversation_id);
+  add(threads, metadata?.conversation_id);
+  add(threads, body?.thread_id);
+  add(threads, metadata?.thread_id);
+  add(turns, body?.turn_id);
+  add(turns, metadata?.turn_id);
+  if (!threads.length) return null;
+  if (new Set(threads).size !== 1 || new Set(turns).size > 1) return null;
+  return { threadId: threads[0], turnId: turns[0] ?? null };
+}
+
+function validId(value) {
+  return typeof value === "string" && ID_PATTERN.test(value);
+}
+
+export function sessionKeyFromRequest(request, body) {
+  let selected;
+  try { selected = identity(request, body); } catch { return null; }
+  if (!selected) return null;
+  return createHash("sha256").update(`codex-image-window-session-v1\0${selected.threadId}\0${selected.turnId ?? ""}`).digest("hex");
+}
+
+export function turnIdFromRequest(request, body) {
+  let selected;
+  try { selected = identity(request, body); } catch { return null; }
+  return selected?.turnId ?? null;
+}
+
+function decodeImage(value) {
+  if (typeof value !== "string" || value.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 128) return null;
+  const match = /^data:(image\/(?:png|jpe?g|webp|gif|bmp|tiff|avif));base64,([A-Za-z0-9+/]*={0,2})$/i.exec(value);
+  if (!match || match[2].length % 4 === 1) return null;
+  const mimeType = match[1].toLowerCase();
+  const encoded = match[2];
+  const bytes = Buffer.from(encoded, "base64");
+  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return null;
+  if (bytes.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")) return null;
+  return { mimeType, bytes };
+}
+
+function eligibleToolOutput(item) {
+  return item?.type === "custom_tool_call_output"
+    || item?.type === "function_call_output"
+    || (item?.type === "message" && item?.role === "tool");
+}
+
+function viewImageCalls(items) {
+  const calls = new Map();
+  for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
+    const item = items[itemIndex];
+    if (!item || typeof item !== "object" || !item.call_id) continue;
+    let count = 0;
+    if (item.type === "function_call" && item.name === "view_image") count = 1;
+    else if (item.type === "custom_tool_call") {
+      if (item.name === "view_image") count = 1;
+      else if (typeof item.input === "string") count = [...item.input.matchAll(/(?<![\w$])view_image\s*\(/g)].length;
+    }
+    if (!count) continue;
+    if (calls.has(item.call_id)) calls.set(item.call_id, null);
+    else calls.set(item.call_id, { type: item.type, count, itemIndex });
+  }
+  return calls;
+}
+
+function toolOutputCallId(item) {
+  return item?.call_id ?? item?.tool_call_id;
+}
+
+function recognizedImages(roots) {
+  const found = [];
+  for (const root of roots) collectImages(root, found);
+  return found;
+}
+
+function viewOutputCandidates(items, currentTurnStart) {
+  const calls = viewImageCalls(items);
+  const candidates = [];
+  const outputCounts = new Map();
+  for (const item of items) {
+    if (!eligibleToolOutput(item)) continue;
+    const callId = toolOutputCallId(item);
+    if (validId(callId)) outputCounts.set(callId, (outputCounts.get(callId) ?? 0) + 1);
+  }
+  for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
+    const item = items[itemIndex];
+    if (!eligibleToolOutput(item)) continue;
+    const callId = toolOutputCallId(item);
+    if (!validId(callId)) continue;
+    if (outputCounts.get(callId) !== 1) continue;
+    const call = calls.get(callId);
+    if (!call) continue;
+    if (itemIndex <= currentTurnStart || call.itemIndex <= currentTurnStart) continue;
+    const expectedType = item.type === "function_call_output" ? "function_call"
+      : item.type === "custom_tool_call_output" ? "custom_tool_call"
+        : call.type;
+    if (call.type !== expectedType) continue;
+    const images = recognizedImages(contentRoots(item));
+    if (!images.length || images.length !== call.count) continue;
+    for (let imageOrdinal = 0; imageOrdinal < images.length; imageOrdinal++) {
+      candidates.push({ ...images[imageOrdinal], item, itemIndex, imageOrdinal, callId });
+    }
+  }
+  return candidates;
+}
+
+function contentRoots(item) {
+  const roots = [];
+  if (Array.isArray(item.output)) roots.push(item.output);
+  if (Array.isArray(item.content)) roots.push(item.content);
+  return roots;
+}
+
+function collectImages(value, found) {
+  if (Array.isArray(value)) {
+    for (const child of value) collectImages(child, found);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  if (value.type === "input_image") {
+    const decoded = decodeImage(value.image_url);
+    if (decoded) found.push({ node: value, ...decoded });
+    return;
+  }
+  for (const child of Object.values(value)) collectImages(child, found);
+}
+
+function replaceImages(value, replacements) {
+  if (Array.isArray(value)) {
+    return value.map((child) => replaceImages(child, replacements));
+  }
+  if (!value || typeof value !== "object") return value;
+  const replacement = replacements.get(value);
+  if (replacement) return { type: "input_text", text: replacement };
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, replaceImages(child, replacements)]));
+}
+
+function cloneInputItem(item, replacements) {
+  const roots = new Set(contentRoots(item));
+  return Object.fromEntries(Object.entries(item).map(([key, child]) => [key, roots.has(child) ? replaceImages(child, replacements) : child]));
+}
+
+function opaqueImageId(store, sessionKey, item, callId, imageOrdinal, bytes) {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const sourceId = validId(callId) ? callId : item.id;
+  if (!validId(sourceId)) throw new Error("missing-stable-image-source-id");
+  // A unique call_id has one output; retain its zero ordinal for cache-ID compatibility.
+  const occurrence = JSON.stringify([item.type, sourceId, 0, imageOrdinal, digest]);
+  const id = store.imageIdFor(sessionKey, occurrence);
+  if (typeof id !== "string" || !/^IWU-[a-f0-9]{64}$/.test(id)) throw new Error("invalid-image-id");
+  return id;
+}
+
+function disabled(body, reason) {
+  return { body, sentImageIds: [], report: { enabled: false, omitted: 0, reason } };
+}
+
+export function rewriteImageWindow(body, { sessionKey, store, keepLatest = 5, turnId } = {}) {
+  if (!sessionKey || !/^[a-f0-9]{64}$/.test(sessionKey) || !store) return disabled(body, "missing-session-or-store");
+  if (!validId(turnId)) return disabled(body, "missing-turn-identity");
+  if (!Number.isSafeInteger(keepLatest) || keepLatest < 1 || keepLatest > 100) return disabled(body, "invalid-window-size");
+  if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.input)) return disabled(body, "unsupported-request-shape");
+
+  const currentTurnStart = body.input.reduce((lastUser, item, index) =>
+    item?.type === "message" && item?.role === "user" ? index : lastUser, -1);
+  if (currentTurnStart < 0) return disabled(body, "missing-current-turn-boundary");
+
+  try {
+    const eligible = viewOutputCandidates(body.input, currentTurnStart);
+    if (!eligible.length) return disabled(body, "no-eligible-images");
+    const candidates = [];
+    for (const candidate of eligible) {
+      const id = opaqueImageId(store, sessionKey, candidate.item, candidate.callId, candidate.imageOrdinal, candidate.bytes);
+      store.register(sessionKey, id, candidate.mimeType, candidate.bytes);
+      candidates.push({ ...candidate, id });
+    }
+
+    if (!candidates.length) return disabled(body, "no-eligible-images");
+
+    const delivered = candidates.map(({ id }) => store.isDelivered(sessionKey, id));
+    const retrievable = candidates.map((candidate, index) => {
+      if (!delivered[index]) return false;
+      try {
+        const stored = store.get(sessionKey, candidate.id);
+        return Boolean(stored && stored.mimeType === candidate.mimeType && Buffer.isBuffer(stored.bytes)
+          && stored.bytes.equals(candidate.bytes));
+      } catch {
+        return false;
+      }
+    });
+    const tailStart = Math.max(0, candidates.length - keepLatest);
+    const replacements = new Map();
+    const omittedIds = [];
+    let firstExposure = 0;
+    const sentImageIds = [];
+    for (let index = 0; index < candidates.length; index++) {
+      const candidate = candidates[index];
+      if (!delivered[index]) firstExposure++;
+      if (delivered[index] && retrievable[index] && index < tailStart) {
+        replacements.set(candidate.node, `[IWU: earlier image omitted; retrieve original with iwu_view_image using id ${candidate.id}]`);
+        omittedIds.push(candidate.id);
+      } else {
+        sentImageIds.push(candidate.id);
+      }
+    }
+
+    if (!omittedIds.length) {
+      return {
+        body,
+        sentImageIds,
+        report: { enabled: true, keepLatest, candidates: candidates.length, firstExposure, omitted: 0 },
+      };
+    }
+
+    const nextBody = { ...body, input: body.input.map((item, itemIndex) => {
+      if (!eligibleToolOutput(item)) return item;
+      const hasReplacement = candidates.some((candidate) => candidate.itemIndex === itemIndex && replacements.has(candidate.node));
+      return hasReplacement ? cloneInputItem(item, replacements) : item;
+    }) };
+    return {
+      body: nextBody,
+      sentImageIds,
+      report: {
+        enabled: true,
+        keepLatest,
+        candidates: candidates.length,
+        firstExposure,
+        omitted: omittedIds.length,
+        omittedIds,
+      },
+    };
+  } catch {
+    return disabled(body, "store-or-policy-error");
+  }
+}

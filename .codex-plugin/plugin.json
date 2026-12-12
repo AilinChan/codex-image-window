@@ -1,0 +1,15 @@
+{
+  "name": "codex-image-window",
+  "version": "0.2.0",
+  "description": "A local rolling image window for Codex custom Responses providers.",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Codex-Image-Window",
+    "shortDescription": "Reduce repeated images in Codex API requests",
+    "longDescription": "Routes configured custom Responses API providers through a loopback proxy, retains recent tool-output images, replaces previously delivered older images with identifiers, and retrieves cached originals through a local MCP tool.",
+    "developerName": "Codex Image Window contributors",
+    "category": "Developer Tools",
+    "capabilities": ["Read"],
+    "brandColor": "#1F6FEB"
+  }
+}

@@ -1,133 +1,149 @@
 # Codex Image Window
 
-[简体中文](README.zh-CN.md)
+**A local image window for Codex custom Responses API providers.**
 
-Reduce repeated image transmission and request-body size in everyday Codex conversations and tasks. This optional extension adds a rolling image window within the current turn to [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager) (CAM).
+English | [简体中文](README.zh-CN.md)
 
-After a request containing images has completed successfully, older images become numbered placeholders in subsequent requests. The default window keeps the latest **5** eligible images. Original files and conversation history remain untouched; `cam_view_image` can retrieve an omitted image when needed.
+[![Release](https://img.shields.io/github/v/release/AilinChan/codex-image-window)](https://github.com/AilinChan/codex-image-window/releases/latest)
+[![Tests](https://github.com/AilinChan/codex-image-window/actions/workflows/ci.yml/badge.svg)](https://github.com/AilinChan/codex-image-window/actions/workflows/ci.yml)
+[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-The implementation is tested against **CAM 0.14.0**, commit `de620b2f3a751ea0259aff064884e9305790ec94`. It is an extension of CAM, maintained separately from CAM and OpenAI.
+Codex Image Window keeps recent tool images available while replacing older, already-delivered images with retrievable IDs. It runs locally as a Codex plugin: a loopback Responses API proxy handles the image window, and the `iwu_view_image` MCP tool returns cached originals.
 
-## Motivation
-
-In everyday conversations and tasks, images accumulate and are repeatedly included in subsequent requests, increasing request-body size. In actual use, continuously reading images caused Codex to remain stuck in the "thinking" state until the conversation was reopened. This experience directly motivated the plugin.
-
-Built on CAM, this plugin uses a rolling image window within the current turn to reduce redundant image data while retaining access to originals on demand. It reduces the request and context burden to support ongoing tasks and conversations.
-
-## Real-world results
-
-These observations were verified on **2026-12-05 at 19:00 (Asia/Shanghai)** during a real task on Windows with CAM 0.14.0 and a window size of 5. All three samples returned HTTP 200 with confirmed `response.completed` and no transport error.
-
-| Request sample | Images (before → after) | Request body bytes (before → after) | Body reduction |
-| --- | ---: | ---: | ---: |
-| Initial main task | 20 → 5 | 12,062,338 → 3,220,845 | **73.30%** |
-| Later main task | 56 → 5 | 26,749,933 → 3,950,258 | **85.23%** |
-| Subagent | 49 → 5 | 21,058,951 → 1,541,888 | **92.68%** |
-
-In the initial sample, all 15 omitted images were attributable to this extension's same-turn window. The later two reductions reflect **CAM and this extension working together**; the extension additionally omitted 5 and 8 current-turn images, respectively.
-
-These successful requests demonstrate that the window is active in real use; user feedback indicates a noticeable improvement in the persistent "thinking" issue. The figures are selected successful request samples, not averages across all requests, and do not imply equivalent reductions in latency, tokens, or cost. See the [measurement method](docs/VALIDATION.md#real-world-observations) and [aggregate measurements](docs/REAL-WORLD-MEASUREMENTS.json).
+[Quick start](#quick-start) · [Image behavior](#image-behavior) · [Configuration](#configuration) · [Development](#development)
 
 ## What it does
 
-- Limits repeated eligible images **within one turn**, including eligible copies retrieved for review.
-- Protects images until a complete, successful Responses stream is confirmed. HTTP 200 alone is insufficient.
-- Preserves pinned references, unindexed images, and images that have not yet been delivered successfully.
-- Sends HTTP/2 request bodies in 64 KiB chunks with backpressure, avoiding a large queued upload exhausting the session budget when response headers arrive early.
-- Supplies Chinese/English guidance for tasks involving multiple images: read at most the configured window size per batch, record image identifiers, key findings, and results, then continue within the user's authorization and checkpoints.
-- Reapplies its small hooks when CAM's own updater installs a compatible release.
-- Makes checksummed backups before changing runtime files and supports exact restoration.
+| Feature | Behavior |
+| --- | --- |
+| Rolling image window | Keeps the latest **5 eligible tool images in the current turn** by default. |
+| First-exposure protection | Sends new images in full; older images become eligible for replacement after a successful, complete response. |
+| Original-image retrieval | Retrieves a cached original using the exact `IWU-…` ID in its placeholder. |
+| Provider following | Checks supported Codex provider URLs at startup and every second, maintaining a separate local route for each upstream. |
+| Local storage | Stores originals and route mappings outside the versioned plugin cache. |
+| Small runtime | Uses Node.js built-in modules, with **zero third-party npm dependencies**. |
 
-This reduces **repeated image data in the request body**. The limit is intentionally soft: first-exposure or protected images can temporarily exceed it. The proxy enforces omission; the model follows the batching guidance. This project does not start an independent background task or guarantee model compliance.
+## Quick start
 
-## Requirements
+### 1. Check the prerequisites
 
-- Node.js **24 or newer**. No npm dependencies or API key is required by this extension.
-- An installed and enabled CAM plugin in Codex, with automatic selection enabled for the target chat.
-- A writable CAM runtime directory and a persistent directory for this extension's bundle.
-- Restart Codex after installation or repair so the proxy and MCP updater load the changed code.
-
-The HTTP/2 fix included in version 0.1.2 passed 55 standalone tests and 488 integration tests locally on Windows. Its [verified CI run](https://github.com/AilinChan/codex-image-window/actions/runs/47611193576) passed all six combinations of Windows, Linux, and macOS with Node.js 24 and 26. See [validation](docs/VALIDATION.md) for the tested commit and scope.
-
-## Install
-
-Download or clone this repository, open a terminal in its root, then run:
+- **Node.js 24 or newer**, available as `node`.
+- **Codex with plugin support**, including `codex plugin marketplace add` and `codex plugin add`.
+- A configured **custom Responses API provider** in Codex, with its authentication already set up.
 
 ```sh
-node bin/codex-image-window.mjs install
+node --version
+codex plugin --help
 ```
 
-The supported distribution is a source checkout or extracted source ZIP. This private package is not published as an npm global-install package.
+### 2. Download and install
 
-Automatic discovery works only when the default CAM cache contains exactly one valid version. If several versions are present, identify the installed runtime explicitly:
+Download **`codex-image-window-0.2.0.zip`** from [Releases](https://github.com/AilinChan/codex-image-window/releases/latest), extract it, and open a terminal in the `codex-image-window` directory containing `plugin.json`:
 
 ```sh
-node bin/codex-image-window.mjs install --plugin-root "/absolute/path/to/codex-attachment-manager/0.14.0" --keep 5
+codex plugin marketplace add .
+codex plugin add codex-image-window@codex-image-window-local
 ```
 
-The plugin root is the directory containing `.codex-plugin/plugin.json` and `src/`. The default cache layout is `<CODEX_HOME>/plugins/cache/codex-attachment-manager/codex-attachment-manager/<version>`, where `CODEX_HOME` defaults to `~/.codex`. A junction or custom installation may put the actual runtime elsewhere.
+The ZIP includes the runtime, plugin manifests, local marketplace, license, and these instructions. Installation uses those files directly; no build step or `npm install` is required. Keep the extracted folder as the local marketplace source.
 
-The installer copies the four bundle files into a persistent location, applies the patch, and writes CAM's `image-window.json` and `image-window-package.json`. It does not change marketplace registration or the automatic-update switch. The command prints the actual paths and backup information as JSON.
+### 3. Open Codex
 
-Use `--data-dir` if the running CAM engine uses a custom data directory, and `--install-dir` to choose the persistent extension location. Both must match the environment where CAM runs. See [installation and recovery](docs/INSTALL.md) for platform defaults and details.
+Fully restart Codex after installation. The plugin starts its MCP server and a shared proxy on **`127.0.0.1:17894`**, then connects supported provider endpoints through that proxy. If Codex was already using a provider URL when it was rewritten, restart Codex to load the updated endpoint.
 
-## Use and inspect
+Use your normal image-reading workflow. When a previous image appears as an IWU placeholder, Codex can call `iwu_view_image` with that placeholder's ID to see the original.
 
-After restarting Codex, continue the conversation or start an authorized task. No special per-batch confirmation is required unless the user requested checkpoints.
+To inspect the running proxy in PowerShell:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:17894/__iwu/status
+```
+
+Its response includes the application name, version, process ID, route count, and image-window size.
+
+## Image behavior
+
+The proxy processes JSON `POST …/responses` requests with recognizable conversation and turn identities. Within the current turn, it pairs `view_image` calls and their outputs by `call_id`, using the last explicit user message as the turn boundary.
+
+1. **First delivery:** new images are sent in full and cached locally.
+2. **Delivery confirmation:** an HTTP success response, a complete `response.completed` SSE stream, and completed downstream delivery establish that the images were delivered.
+3. **Later requests:** eligible images outside the latest-five window are replaced with text containing their IWU IDs. Newly exposed images stay in full, so the window can temporarily exceed five images.
+4. **Revisit:** `iwu_view_image` reads a cached original by ID and returns its image content.
+
+User images, other tools' outputs, earlier-turn history, and requests without the required identity or pairing are preserved. Original files and Codex chat records remain unchanged.
+
+The local cache defaults to **512 MiB**, **10,000 images**, and a **7-day retention period**. Retrieval verifies the stored image's size and SHA-256; IDs remain usable while their entries are in the cache.
+
+## Configuration
+
+The supplied plugin manifests enable provider following and use port `17894`. Provider authentication stays in Codex, and the proxy forwards the request headers supplied by the client to the selected upstream.
+
+Supported endpoint settings use ordinary quoted TOML strings:
+
+| Setting | Selection |
+| --- | --- |
+| Root `openai_base_url` | `/v1` Responses API endpoint |
+| `[model_providers.<name>]` → `base_url` | `wire_api = "responses"` or omitted |
+| `[profiles.<profile>.model_providers.<name>]` → `base_url` | `wire_api = "responses"` or omitted |
+
+The follower preserves provider API paths, authentication fields, headers, model selection, and unrelated configuration text. Before its first rewrite, it creates a sibling `config.toml.iwu-backup-…` file. Route mappings are saved before the endpoint is changed; ambiguous settings and unrelated endpoints retain their original values.
+
+| Variable | Default / purpose |
+| --- | --- |
+| `IWU_KEEP_LATEST` | `5`; number of recent eligible images retained |
+| `CODEX_HOME` | `~/.codex`; Codex configuration home |
+| `IWU_DATA_DIR` | `<CODEX_HOME>/image-window`; image cache and default route storage |
+| `IWU_CONFIG_FILE` | `<CODEX_HOME>/config.toml`; configuration to follow |
+| `IWU_ROUTES_FILE` | `<IWU_DATA_DIR>/routes.json`; upstream mapping file |
+| `IWU_UPSTREAM_TIMEOUT_MS` | `300000`; upstream idle timeout in milliseconds |
+
+These variables are read when the proxy starts. To change settings for an existing instance, close Codex and restart the computer, then set the variables in the terminal used to launch Codex. For example, in PowerShell:
+
+```powershell
+$env:IWU_KEEP_LATEST = "5"
+codex
+```
+
+Keep the cache, route file, and configuration backups private. They contain image data, provider addresses, or the original configuration. Multiple MCP sessions share a compatible running proxy; the proxy continues running after an individual session closes.
+
+## Updating and removing
+
+To replace an installed standalone version:
+
+1. Remove the plugin with `codex plugin remove codex-image-window@codex-image-window-local`, then close Codex.
+2. Restart the computer to end the detached proxy process.
+3. Before reopening the Codex app, extract the new ZIP, run the two installation commands above, then open Codex.
+
+Keep `<CODEX_HOME>/image-window` during this process so the new proxy can use the existing upstream mappings and image cache.
+
+To remove the plugin permanently, follow steps 1 and 2, then restore each IWU local URL in `config.toml` to its corresponding `upstreamBaseUrl` from `routes.json` before reopening Codex. Restore only those URL values so current authentication and other settings are preserved. Keep the route file until the restored provider connection has been checked.
+
+## Development
+
+Clone the repository to run the tests and packaging tools:
 
 ```sh
-node bin/codex-image-window.mjs status
-node bin/codex-image-window.mjs disable
-```
-
-`status` reads the on-disk installation and settings; it does not prove that an already-running process has reloaded them. To verify actual effect, inspect CAM's per-chat request statistics:
-
-```text
-lastHttp.rewrite.viewWindow.enabled
-lastHttp.rewrite.viewWindow.kept
-lastHttp.rewrite.viewWindow.omitted
-lastHttp.rewrite.encodedBefore
-lastHttp.rewrite.encodedAfter
-lastHttp.viewWindowResponse.completed
-```
-
-`disable` turns off the image window and its guidance for subsequent requests without disabling CAM or its updater. The HTTP/2 transport fix remains active until its code backup is restored. Re-run `install --keep <count>` to enable the window with another size (1–100).
-
-## Updates and limitations
-
-The updater hook loads the persistent bundle after CAM's own GitHub updater installs a release. All expected code anchors must match uniquely; an incompatible release fails preflight and records a diagnostic instead of replacing unrelated upstream code. Direct marketplace reinstalls or other external installers can bypass the hook. Re-run this installer and restart Codex when repair is needed.
-
-No future upstream version is guaranteed compatible. A failing customization does not roll back the complete upstream installation. The backup restore command only restores files changed by this patch.
-
-Other boundaries include missing chat indexes, manual-selection mode, compressed or non-SSE responses, incomplete streams, and oversized SSE events. These cases retain images instead of inferring successful delivery. Already-issued requests cannot be changed retroactively. See [design and compatibility](docs/DESIGN.md).
-
-## Test and build
-
-The standalone suite requires no dependencies, model calls, or network:
-
-```sh
+git clone https://github.com/AilinChan/codex-image-window.git
+cd codex-image-window
 npm test
+npm run test:routing
 npm run check:release
 npm run package
 ```
 
-The generated ZIP and its SHA-256 checksum are placed in `dist/`. Only allowlisted source files, documentation, and synthetic tests are packaged. Runtime configuration, diagnostics, backups, real images, and real conversations are excluded.
+The tests cover image selection, completed-delivery evidence, cache integrity, MCP calls, proxy forwarding, configuration preservation, and detached-process behavior. The routing test starts temporary local upstreams and verifies an A → B provider change using a temporary configuration.
 
-To run the entire upstream regression suite plus the extension's integration tests, provide a CAM Git checkout that contains the pinned commit:
+`npm run package` builds a ZIP and its SHA-256 file in `dist/` using an explicit runtime-file list. Tests, build tools, Git history, and local data stay outside the runtime ZIP. CI runs tests, routing checks, packaging, and independent archive verification on Windows, Linux, and macOS with Node.js 24 and 26.
 
-```sh
-npm run test:integration -- --upstream "/absolute/path/to/context-attachment-manager"
+```text
+src/                         Proxy, image policy, cache, and MCP server
+plugin.json + mcp.json        Portable plugin definition
+.codex-plugin/ + .mcp.json    Codex metadata and environment overlay
+.agents/plugins/             Local marketplace
+tests/                       Regression and routing tests
+scripts/                     Release construction and verification
 ```
 
-This command additionally requires Git and `tar`. It exports the pinned commit to a fresh temporary directory, patches that copy, runs tests with isolated data directories, and removes the temporary export. It never modifies the supplied checkout or the live installation. See [validation](docs/VALIDATION.md).
+## License and acknowledgments
 
-
-## Acknowledgements
-
-Thanks to [chipfighter](https://github.com/chipfighter) for open-sourcing and maintaining [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager), the foundation of this extension.
-
-Special thanks to [千刀佬 (LINUX DO: @andrew-hh)](https://linux.do/u/andrew-hh/summary) for providing ChatGPT API access.
-
-## License and attribution
-
-MIT. The upstream copyright notice is retained in [LICENSE](LICENSE); [NOTICE.md](NOTICE.md) identifies the upstream project, compatibility target, and derived integration material.
+[MIT License](LICENSE). The rolling-window idea is inspired by [Context Attachment Manager](https://github.com/chipfighter/context-attachment-manager). This package provides its own local proxy and MCP runtime.

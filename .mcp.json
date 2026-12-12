@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "iwu-image-window": {
+      "command": "node",
+      "args": ["./src/mcp-server.mjs"],
+      "cwd": ".",
+      "env": { "IWU_FOLLOW_CONFIG": "1", "IWU_DETACH_PROXY": "1", "IWU_PROXY_PORT": "17894" },
+      "env_vars": ["CODEX_HOME", "IWU_DATA_DIR", "IWU_ROUTES_FILE", "IWU_KEEP_LATEST", "IWU_CONFIG_FILE", "IWU_PROXY_TOKEN", "IWU_UPSTREAM_TIMEOUT_MS"],
+      "startup_timeout_sec": 20
+    }
+  }
+}
