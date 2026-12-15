@@ -9,7 +9,7 @@ import { createDashboardClient } from "../src/dashboard-client.mjs";
 const TOKEN = "b".repeat(64);
 const AT = "2026-12-12T12:34:56.000Z";
 function snapshot() {
-  return { status: { application: "codex-image-window", version: "0.3.0", pid: 123, routeCount: 1, followingConfig: true },
+  return { status: { application: "codex-image-window", version: "0.3.1", pid: 123, routeCount: 1, followingConfig: true },
     settings: { enabled: true, keepLatest: 5, upstreamTimeoutMs: 300_000 },
     metrics: { totalRequests: 1, inFlight: 0, failedRequests: 0, completedRequests: 1, analyzedRequests: 1,
       beforeBytes: 100, afterBytes: 150, savedBytes: -50, candidates: 2, omittedImages: 1, firstExposure: 1 },

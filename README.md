@@ -74,7 +74,7 @@ codex plugin --help
 
 ### 2. Download and install
 
-Download [`codex-image-window-0.3.0.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.0/codex-image-window-0.3.0.zip) from [Releases](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.0). Extract it and run the following commands in the `codex-image-window` directory containing `plugin.json`.
+Download [`codex-image-window-0.3.1.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.1/codex-image-window-0.3.1.zip) from [Releases](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.1). Extract it and run the following commands in the `codex-image-window` directory containing `plugin.json`.
 
 ```sh
 codex plugin marketplace add .
@@ -132,6 +132,8 @@ Counters belong to the current proxy process and start again after **重置统�
 ## Image behavior
 
 The proxy processes uncompressed and zstd-compressed JSON `POST …/responses` requests with recognizable conversation and turn identities. Within the current turn, it pairs `view_image` calls and their outputs by `call_id`, using the last explicit user message as the turn boundary.
+
+Codex `exec` loops can return several images from one `tools.view_image` expression. The proxy counts the images in the output. It also recognizes a reader saved as a literal with `store` and invoked with `eval(load("name"))(...)` in the same turn. It inspects the source without running it and preserves originals for mixed image sources, unknown helpers and duplicate call IDs.
 
 1. **First delivery:** new images are sent in full and cached locally.
 2. **Delivery confirmation** requires HTTP success, a valid `response.completed` event, and a clean end to the SSE stream. Normally the proxy also waits for downstream delivery to finish. If the client disconnects after the proxy sees the completion event, the proxy waits up to 10 seconds for the upstream stream to finish cleanly. A timeout or interrupted stream leaves the images unconfirmed.

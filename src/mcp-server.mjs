@@ -13,7 +13,7 @@ export const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
   MODERN_PROTOCOL_VERSION,
   ...LEGACY_PROTOCOL_VERSIONS,
 ]);
-export const SERVER_INFO = Object.freeze({ name: "codex-image-window", version: "0.3.0" });
+export const SERVER_INFO = Object.freeze({ name: "codex-image-window", version: "0.3.1" });
 
 const MAX_INPUT_LINE_BYTES = 8 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 96 * 1024 * 1024;

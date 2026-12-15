@@ -103,6 +103,95 @@ test("first delivery retains all pages, then a later request keeps the latest fi
   assert.equal(original.input[2].output[0].type, "input_image", "input body is not mutated");
 });
 
+const reader = 'async (from,to)=>{for(let i=from;i<=to;i++){const r=await tools.view_image({path:pages[i]}); text(i); image(r)}}';
+function execBatch(id, input, count) {
+  const output = toolOutput(Array.from({ length: count }, (_, i) => dataUrl(id + "-" + i)), id);
+  output.output.unshift({ type: "input_text", text: "Script completed" });
+  return [{ ...viewCall(0, id), input }, output];
+}
+
+test("exec loops and saved readers follow the actual image outputs across four batches", () => {
+  const sessionKey = sessionKeyFromRequest(metadataRequest(), {});
+  const store = new MemoryStore();
+  const options = { sessionKey, turnId: "turn-one", store, keepLatest: 5 };
+  const input = [userMessage()];
+  for (const [from, to, omitted] of [[10, 13, 0], [14, 17, 3], [18, 21, 7], [22, 26, 12]]) {
+    const define = from === 10 ? 'store("pages-reader", `' + reader + '`)\n' : "";
+    const code = define + `await eval(load('pages-reader'))(${from}, ${to})`;
+    input.push(...execBatch("batch-" + from, code, to - from + 1));
+    const result = rewriteImageWindow({ input }, options);
+    assert.equal(result.report.candidates, to - 9);
+    assert.equal(result.report.firstExposure, to - from + 1);
+    assert.equal(result.report.omitted, omitted);
+    assert.equal(result.sentImageIds.length, Math.min(to - 9, 5));
+    assert.equal(result.body.input.at(-1).output[0].text, "Script completed");
+    assert.equal(result.body.input.at(-1).output.at(-1).type, "input_image");
+    store.markDelivered(sessionKey, result.sentImageIds);
+  }
+  assert.equal(store.blobs.size, 17);
+});
+
+test("a loop can return many images, including on retries before the first receipt", () => {
+  const sessionKey = sessionKeyFromRequest(metadataRequest(), {});
+  const store = new MemoryStore();
+  const options = { sessionKey, turnId: "turn-one", store, keepLatest: 1 };
+  const code = "for (const f of load('files')) if (f.size < 1000) image(await tools.view_image({path:f.name}))";
+  const body = { input: [userMessage(), ...execBatch("loop", code, 4)] };
+  const initial = rewriteImageWindow(body, options);
+  assert.equal(initial.report.candidates, 4);
+  assert.strictEqual(rewriteImageWindow(body, options).body, body);
+  store.markDelivered(sessionKey, initial.sentImageIds);
+  const next = rewriteImageWindow(body, options);
+  assert.equal(next.report.omitted, 3);
+  assert.equal(store.getById(next.report.omittedIds[1]).bytes.toString(), "loop-1");
+});
+
+test("direct exec reads still support parenthesized image_url access and require exact counts", () => {
+  const sessionKey = sessionKeyFromRequest(metadataRequest(), {});
+  const options = { sessionKey, turnId: "turn-one", store: new MemoryStore() };
+  const code = "image((await tools.view_image({path})).image_url)";
+  const direct = (n) => rewriteImageWindow({ input: [userMessage(), ...execBatch("direct", code, n)] }, options);
+  assert.equal(direct(1).report.candidates, 1);
+  assert.equal(direct(2).report.reason, "no-eligible-images");
+});
+
+test("unrelated images, ambiguous calls and stale stored readers are never selected", () => {
+  const sessionKey = sessionKeyFromRequest(metadataRequest(), {});
+  const define = execBatch("def", 'store("read", `' + reader + '`)', 0);
+  const run = execBatch("run", 'await eval(load("read"))(1,3)', 3);
+  const loop = "for (const f of files) image(await tools.view_image({path:f}))";
+  const cases = [
+    run,
+    [...define, userMessage(), ...run],
+    [...define, ...execBatch("reset", 'store("read", "other")', 0), ...run],
+    [...define, ...execBatch("other", 'await eval(load("other"))(1,3)', 3)],
+    execBatch("mcp", "image((await tools.mcp__iwu_image_window__iwu_view_image({id})).content[0])", 1),
+    execBatch("mixed", loop + "; image(await tools.make_chart())", 3),
+    execBatch("mixed-data", loop + "; image(other)", 3),
+    execBatch("retrieval", loop + "; image((await tools.mcp__iwu_image_window__iwu_view_image({id})).content[0])", 3),
+    execBatch("reassigned", "let item = await tools.view_image({path}); item = preview; image(item)", 1),
+    execBatch("mutated", "const r = await tools.view_image({path}); r.image_url = preview; image(r.image_url)", 1),
+    execBatch("fallback", "for(const path of paths) image(await tools.view_image({path}).catch(() => preview))", 3),
+    execBatch("indirect", "const r = await tools.view_image({path}) ?? preview; image(r)", 1),
+    execBatch("alias", "const emit = image; emit(preview); " + loop, 4),
+    execBatch("unexpected", "image(await tools.view_image({path}))", 2),
+    execBatch("text", 'text("tools.view_image()"); image(other)', 1),
+    execBatch("comment", "/* tools.view_image() */ image(other)", 1),
+    [...execBatch("dup", loop, 3), ...execBatch("dup", loop, 3)],
+    [{ type: "function_call", name: "make_chart", call_id: "pair" }, ...execBatch("pair", loop, 3)],
+    [{ type: "function_call", name: "view_image", call_id: "native" },
+      { ...toolOutput([dataUrl("one"), dataUrl("two")], "native"), type: "function_call_output" }],
+  ];
+  for (const items of cases) {
+    const store = new MemoryStore();
+    const body = { input: [userMessage(), ...items] };
+    const result = rewriteImageWindow(body, { sessionKey, turnId: "turn-one", store });
+    assert.equal(result.report.reason, "no-eligible-images", items.at(-1).call_id);
+    assert.strictEqual(result.body, body);
+    assert.equal(store.blobs.size, 0);
+  }
+});
+
 test("historical images stay outside the current turn and delivery state remains turn-scoped", () => {
   const store = new MemoryStore();
   const firstTurnKey = sessionKeyFromRequest(metadataRequest("thread-one", "turn-one"), {});

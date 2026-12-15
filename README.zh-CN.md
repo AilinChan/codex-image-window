@@ -74,7 +74,7 @@ codex plugin --help
 
 ### 2. 下载并安装
 
-从[发布页](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.0)下载 [`codex-image-window-0.3.0.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.0/codex-image-window-0.3.0.zip)。解压后，进入包含 `plugin.json` 的 `codex-image-window` 目录，在终端执行以下命令。
+从[发布页](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.1)下载 [`codex-image-window-0.3.1.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.1/codex-image-window-0.3.1.zip)。解压后，进入包含 `plugin.json` 的 `codex-image-window` 目录，在终端执行以下命令。
 
 ```sh
 codex plugin marketplace add .
@@ -132,6 +132,8 @@ Invoke-RestMethod http://127.0.0.1:17894/__iwu/status
 ## 图片处理规则
 
 代理处理具有可识别会话与轮次标识的 JSON `POST …/responses` 请求，支持未压缩和 zstd 压缩两种格式。当前轮以最后一条明确的用户消息为边界，`view_image` 调用及其输出按 `call_id` 配对。
+
+在 Codex 的 `exec` 中，循环调用 `tools.view_image` 可以一次返回多张图片。代理按输出中实际识别的图片计数，也能识别同一轮内用 `store` 保存的读图函数及其后续的 `eval(load("名称"))(...)` 调用。代理只检查脚本文本，不执行脚本。混合图片来源、无法确认的函数和重复的调用 ID 会保留原图。
 
 1. **首次发送：**新图片完整发送，并缓存到本机。
 2. **确认送达**需要 HTTP 成功状态、有效的 `response.completed` 事件和正常结束的 SSE 流。通常代理还会等待下游传输完成。如果代理收到完成事件后客户端断开，代理会再等最多 10 秒，确认上游正常结束。超时或流中断时，图片仍视为未确认送达。

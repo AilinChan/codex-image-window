@@ -87,20 +87,90 @@ function eligibleToolOutput(item) {
     || (item?.type === "message" && item?.role === "tool");
 }
 
-function viewImageCalls(items) {
+// Inspect only the small subset used by Codex exec. Never run tool input.
+// Keep literals intact for store/load keys and ignore examples in text or comments.
+function execImageCount(source, readers) {
+  if (!/view_image|store|eval/.test(source)) return 0;
+  // Don't tokenize arbitrarily large tool input or reuse a possibly overwritten reader.
+  if (source.length > 256 * 1024) { readers?.clear(); return 0; }
+  const tokens = source.match(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|[\w$]+|[^\s]/g)
+    ?.filter((token) => !token.startsWith("//") && !token.startsWith("/*")) ?? [];
+  const literal = (token) => token?.length >= 2 && /^["'`]/.test(token) ? token.slice(1, -1) : null;
+  const viewed = new Set();
+  // Infinity means that a loop determines the number of returned images.
+  let count = 0;
+  let loop = false;
+  let mixed = false;
+  const ends = new Map();
+  const open = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === "(") open.push(i);
+    if (tokens[i] === ")" && open.length) ends.set(open.pop(), i);
+  }
+  const viewAt = (i) => (tokens[i] === "tools" && tokens[i + 1] === "."
+    && tokens[i + 2] === "view_image" && tokens[i + 3] === "(")
+    || (tokens[i] === "view_image" && tokens[i - 1] !== "." && tokens[i + 1] === "(");
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (tokens[i + 1] === "=") {
+      viewed.delete(token);
+      if (tokens[i - 1] === ".") viewed.delete(tokens[i - 2]);
+    }
+    if (["for", "while", "map", "forEach"].includes(token) && tokens[i + 1] === "(") loop = true;
+    if (token === "image" && tokens[i + 1] !== "(") mixed = true;
+    if (["generatedImage", "emitImage", "iwu_view_image"].includes(token)) mixed = true;
+    if (token === "tools" && tokens[i + 1] === "." && !viewAt(i)) mixed = true;
+    if (viewAt(i)) {
+      count++;
+      const end = ends.get(i + (token === "tools" ? 3 : 1));
+      if (end === undefined || [".", "?", "|", "&", "["].includes(tokens[end + 1])) mixed = true;
+      const assign = tokens[i - 1] === "await" ? i - 2 : i - 1;
+      if (tokens[assign] === "=") viewed.add(tokens[assign - 1]);
+    }
+    if (tokens[i + 1] !== "(") continue;
+    if (token === "store" && readers) {
+      const name = literal(tokens[i + 2]);
+      if (name === null || tokens[i + 3] !== ",") { readers.clear(); continue; }
+      readers.delete(name);
+      const value = literal(tokens[i + 4]);
+      if (tokens[i + 5] === ")" && value?.includes("view_image")) {
+        const expected = execImageCount(value, null);
+        if (expected) readers.set(name, expected);
+      }
+    } else if (token === "eval") {
+      const known = tokens[i + 2] === "load" && tokens[i + 3] === "(" && readers?.has(literal(tokens[i + 4]))
+        && tokens[i + 5] === ")" && tokens[i + 6] === ")" && tokens[i + 7] === "(";
+      if (known) count += readers.get(literal(tokens[i + 4]));
+      else mixed = true;
+    } else if (token === "image") {
+      const wrapped = tokens[i + 2] === "(";
+      let arg = wrapped ? i + 3 : i + 2;
+      if (tokens[arg] === "await") arg++;
+      let end = viewAt(arg) ? ends.get(arg + (tokens[arg] === "tools" ? 3 : 1)) : viewed.has(tokens[arg]) ? arg : undefined;
+      if (end === undefined) { mixed = true; continue; }
+      if (wrapped && tokens[end + 1] === ")") end++;
+      if (tokens[end + 1] === "." && tokens[end + 2] === "image_url") end += 2;
+      if (ends.get(i + 1) !== end + 1) mixed = true;
+    }
+  }
+  if (!count || mixed) return 0;
+  return loop ? Infinity : count;
+}
+
+function viewImageCalls(items, currentTurnStart) {
   const calls = new Map();
+  const readers = new Map();
   for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
     const item = items[itemIndex];
-    if (!item || typeof item !== "object" || !item.call_id) continue;
-    let count = 0;
-    if (item.type === "function_call" && item.name === "view_image") count = 1;
-    else if (item.type === "custom_tool_call") {
-      if (item.name === "view_image") count = 1;
-      else if (typeof item.input === "string") count = [...item.input.matchAll(/(?<![\w$])view_image\s*\(/g)].length;
+    if (!validId(item?.call_id) || !["function_call", "custom_tool_call"].includes(item.type)) continue;
+    if (calls.has(item.call_id) || itemIndex <= currentTurnStart) {
+      calls.set(item.call_id, null);
+      continue;
     }
-    if (!count) continue;
-    if (calls.has(item.call_id)) calls.set(item.call_id, null);
-    else calls.set(item.call_id, { type: item.type, count, itemIndex });
+    let count = item.name === "view_image" ? 1 : 0;
+    if (item.type === "custom_tool_call" && (item.name === "exec" || item.name === "functions.exec")
+      && typeof item.input === "string") count = execImageCount(item.input, readers);
+    calls.set(item.call_id, count ? { type: item.type, count, itemIndex } : null);
   }
   return calls;
 }
@@ -116,7 +186,7 @@ function recognizedImages(roots) {
 }
 
 function viewOutputCandidates(items, currentTurnStart) {
-  const calls = viewImageCalls(items);
+  const calls = viewImageCalls(items, currentTurnStart);
   const candidates = [];
   const outputCounts = new Map();
   for (const item of items) {
@@ -138,7 +208,8 @@ function viewOutputCandidates(items, currentTurnStart) {
         : call.type;
     if (call.type !== expectedType) continue;
     const images = recognizedImages(contentRoots(item));
-    if (!images.length || images.length !== call.count) continue;
+    // A loop or saved reader can emit many images from one view_image expression.
+    if (!images.length || (call.count !== Infinity && images.length !== call.count)) continue;
     for (let imageOrdinal = 0; imageOrdinal < images.length; imageOrdinal++) {
       candidates.push({ ...images[imageOrdinal], item, itemIndex, imageOrdinal, callId });
     }

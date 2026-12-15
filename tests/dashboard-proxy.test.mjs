@@ -104,7 +104,7 @@ async function fixture(t, { proxyToken = null, badDashboardToken, upstreamPath =
   const start = async () => {
     proxy = createProxyServer({ port: 0, dashboard: true, dataDir, keepLatest: 1, upstreamTimeoutMs: 10_000, proxyToken,
       upstreamBaseUrl: `http://127.0.0.1:${upstreamPort}${upstreamPath}`, maxRequestBytes,
-      status: { application: "codex-image-window", version: "0.3.0", followingConfig: true } });
+      status: { application: "codex-image-window", version: "0.3.1", followingConfig: true } });
     port = await listen(proxy);
   };
   await start();
@@ -199,6 +199,39 @@ test("dashboard and real image storage measure first exposure and repeated-image
     assert.equal(JSON.stringify(second).includes(id), false);
   }
   assert.equal(JSON.stringify(second).includes("Private prompt"), false);
+});
+
+test("the dashboard counts pages from a saved exec loop across successive requests", async (t) => {
+  const state = await fixture(t);
+  assert.equal((await state.api("config", { keepLatest: 5 })).status, 200);
+  const payload = body();
+  payload.input.length = 1;
+  const define = 'store("pages", `async files=>{for(const path of files) image(await tools.view_image({path}))}`)\n';
+  let total = 0;
+  let rawBytes = 0;
+  let snapshot;
+  for (const [index, count] of [4, 4, 4, 5].entries()) {
+    const call_id = "read-" + index;
+    const input = (index === 0 ? define : "") + 'await eval(load("pages"))(files)';
+    const output = Array.from({ length: count }, () => image(total++));
+    payload.input.push({ type: "custom_tool_call", name: "exec", call_id, input },
+      { type: "custom_tool_call_output", call_id, output });
+    rawBytes += Buffer.byteLength(JSON.stringify(payload));
+    assert.equal((await state.request(payload)).status, 200);
+    snapshot = await state.settled(index + 1);
+    const latest = snapshot.recentRequests[0];
+    assert.equal(latest.candidates, total);
+    assert.equal(latest.firstExposure, count);
+    assert.equal(latest.omitted, Math.max(0, total - 5));
+    const sent = state.received[index].body.input.flatMap((item) => item.output ?? []);
+    assert.deepEqual(sent.filter((item) => item.type === "input_image"),
+      payload.input.flatMap((item) => item.output ?? []).slice(-5));
+  }
+  assert.equal(snapshot.metrics.completedRequests, 4);
+  assert.equal(snapshot.metrics.omittedImages, 22);
+  assert.equal(snapshot.metrics.firstExposure, 17);
+  assert.equal(snapshot.metrics.savedBytes, rawBytes - state.received.reduce((n, item) => n + item.raw.length, 0));
+  assert.ok(snapshot.metrics.savedBytes > 0);
 });
 
 test("a client close after response.completed drains upstream EOF before confirming image delivery", async (t) => {

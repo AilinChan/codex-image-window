@@ -1,6 +1,6 @@
 {
   "name": "codex-image-window",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A local rolling image window for Codex custom Responses providers.",
   "mcpServers": "./.mcp.json",
   "interface": {

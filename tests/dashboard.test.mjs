@@ -13,7 +13,7 @@ async function fixture(t, options = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "iwu-dashboard-test-"));
   if (options.contents !== undefined) writeFileSync(join(dataDir, "settings.json"), options.contents);
   const dashboard = createDashboard({ dataDir, defaults: options.defaults ?? DEFAULTS,
-    getStatus: () => options.status ?? { application: "codex-image-window", version: "0.3.0", pid: process.pid, routeCount: 1 },
+    getStatus: () => options.status ?? { application: "codex-image-window", version: "0.3.1", pid: process.pid, routeCount: 1 },
     page: options.page });
   const server = createServer((request, response) => {
     if (!dashboard.handle(request, response)) { response.writeHead(418); response.end("upstream"); }
@@ -54,7 +54,7 @@ async function fixture(t, options = {}) {
 }
 
 test("dashboard creates and reuses a private token without putting it or arbitrary status data in snapshots", async (t) => {
-  const state = await fixture(t, { status: { application: "codex-image-window", version: "0.3.0", pid: 1,
+  const state = await fixture(t, { status: { application: "codex-image-window", version: "0.3.1", pid: 1,
     routeCount: 2, followingConfig: true, upstreamBaseUrl: "https://secret.invalid", token: "secret-token" } });
   assert.match(state.token, /^[a-f0-9]{64}$/);
   if (process.platform !== "win32") assert.equal(statSync(join(state.dataDir, "dashboard-token")).mode & 0o777, 0o600);
