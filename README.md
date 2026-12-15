@@ -16,7 +16,7 @@ Codex Image Window keeps recent tool images available while replacing older, alr
 
 | Feature | Behavior |
 | --- | --- |
-| Rolling image window | Keeps the latest **5 eligible tool images in the current turn** by default. |
+| Rolling image window | Keeps the latest **5 eligible tool images** across turns in the same conversation and upstream route by default. |
 | First-exposure protection | Sends new images in full; older images become eligible for replacement after a successful, complete response. |
 | Original-image retrieval | Retrieves a cached original using the exact `IWU-…` ID in its placeholder. |
 | Provider following | Checks supported Codex provider URLs at startup and every second, maintaining a separate local route for each upstream. |
@@ -34,7 +34,7 @@ Services with prompt caching can reuse an identical prefix at the start of a req
 
 Each row compares a strategy with its own preceding request within one user turn. Block widths show order, not size. With a window of 5 and image 7 newly added, image 1 was already a placeholder in the preceding request and stays unchanged; image 2 becomes a placeholder for the first time; images 3–7 remain full originals. **Content after the first replacement no longer forms an identical prefix with the preceding request**, so the orange suffix includes recent images that remain unchanged. The diagram shows content equality; actual cache reuse is determined by the upstream service.
 
-A “current turn” means the tool-call sequence after the last explicit user message. New images are sent in full and only become eligible for replacement after a complete successful response. Images from earlier user turns, user uploads, and other tools' outputs stay unchanged.
+Follow-up questions carry the window forward. New images are sent in full. A previous tool image can be replaced only after a complete successful response and a check that the cached original still matches. Older cache entries without a matching receipt may need one full resend. User uploads and other tools' outputs stay unchanged.
 
 ## Measured benefits
 
@@ -74,7 +74,7 @@ codex plugin --help
 
 ### 2. Download and install
 
-Download [`codex-image-window-0.3.1.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.1/codex-image-window-0.3.1.zip) from [Releases](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.1). Extract it and run the following commands in the `codex-image-window` directory containing `plugin.json`.
+Download [`codex-image-window-0.3.2.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.2/codex-image-window-0.3.2.zip) from [Releases](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.2). Extract it and run the following commands in the `codex-image-window` directory containing `plugin.json`.
 
 ```sh
 codex plugin marketplace add .
@@ -131,7 +131,7 @@ Counters belong to the current proxy process and start again after **重置统�
 
 ## Image behavior
 
-The proxy processes uncompressed and zstd-compressed JSON `POST …/responses` requests with recognizable conversation and turn identities. Within the current turn, it pairs `view_image` calls and their outputs by `call_id`, using the last explicit user message as the turn boundary.
+The proxy processes uncompressed and zstd-compressed JSON `POST …/responses` requests with recognizable conversation and turn identities. Each explicit user message starts a turn. The proxy pairs each `view_image` call with its output by unique `call_id` within that turn. It matches previous deliveries by conversation, route, upstream URL, tool output type, call ID, image position and content digest.
 
 Codex `exec` loops can return several images from one `tools.view_image` expression. The proxy counts the images in the output. It also recognizes a reader saved as a literal with `store` and invoked with `eval(load("name"))(...)` in the same turn. It inspects the source without running it and preserves originals for mixed image sources, unknown helpers and duplicate call IDs.
 
@@ -140,7 +140,7 @@ Codex `exec` loops can return several images from one `tools.view_image` express
 3. **Later requests:** eligible images outside the latest-five window are replaced with text containing their IWU IDs. Newly exposed images stay in full, so the window can temporarily exceed five images.
 4. **Revisit:** `iwu_view_image` reads a cached original by ID and returns its image content.
 
-User images, other tools' outputs, earlier-turn history, and requests without the required identity or pairing are preserved. Original files and Codex chat records remain unchanged.
+User images, other tools' outputs, and requests without the required identity or pairing are preserved. Original files and Codex chat records remain unchanged.
 
 The local cache defaults to **512 MiB**, **10,000 images**, and a **7-day retention period**. Retrieval verifies the stored image's size and SHA-256; IDs remain usable while their entries are in the cache.
 

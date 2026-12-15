@@ -19,7 +19,7 @@ function message(id, method, params = {}, modern = false) {
 async function fixture(t) {
   const dataDir = mkdtempSync(join(tmpdir(), "iwu-mcp-dashboard-"));
   const proxy = createProxyServer({ port: 0, dataDir, dashboard: true, upstreamBaseUrl: "http://127.0.0.1:9/v1",
-    status: { application: "codex-image-window", version: "0.3.1", followingConfig: true } });
+    status: { application: "codex-image-window", version: "0.3.2", followingConfig: true } });
   await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
   const port = proxy.address().port;
   t.after(async () => { await closeProxyServer(proxy, { graceMs: 100 }); rmSync(dataDir, { recursive: true, force: true }); });

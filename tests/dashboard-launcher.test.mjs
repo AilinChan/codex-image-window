@@ -58,7 +58,7 @@ test("dashboard token reader rejects symbolic links", (t) => {
 test("dashboard status authenticates and outputs only a safe operational summary", async (t) => {
   const location = tokenFixture(t);
   let reply = {
-    status: { application: "codex-image-window", version: "0.3.1" },
+    status: { application: "codex-image-window", version: "0.3.2" },
     settings: { enabled: true, keepLatest: 5 },
     metrics: { inFlight: 1 },
     errors: [{ at: "2026-12-12T00:00:00Z", code: "upstream-error" }],
@@ -79,7 +79,7 @@ test("dashboard status authenticates and outputs only a safe operational summary
   assert.equal(Object.hasOwn(response, "token"), false);
   const summary = await dashboardCommand("status", { env });
   assert.deepEqual(summary, {
-    application: "codex-image-window", version: "0.3.1", enabled: true,
+    application: "codex-image-window", version: "0.3.2", enabled: true,
     keepLatest: 5, inFlight: 1, errorCount: 1, needsAttention: true,
   });
   assert.doesNotMatch(JSON.stringify(summary), /aaaaa|token/);

@@ -73,28 +73,37 @@ export class ImageStore {
     });
   }
 
-  register(sessionKey, imageId, mimeType, bytes) {
+  register(sessionKey, imageId, mimeType, bytes, historyKey) {
     const sessionHash = this.#sessionHash(sessionKey);
     this.#validateImageId(imageId);
+    if (historyKey !== undefined && (typeof historyKey !== "string" || !HASH.test(historyKey))) {
+      throw new TypeError("Invalid image history key");
+    }
     if (typeof mimeType !== "string" || !MIME_TYPE.test(mimeType)) throw new TypeError("Unsupported image MIME type");
     if (!Buffer.isBuffer(bytes) || bytes.length < 1 || bytes.length > this.maxImageBytes) {
       throw new TypeError(`Image bytes must be a Buffer between 1 and ${this.maxImageBytes} bytes`);
     }
     return this.#withLock(() => {
       const now = Date.now();
-      this.#cleanupLocked(now);
-      const states = this.#readAllStates();
-      const current = states.get(sessionHash) ?? this.#emptyState(sessionHash);
       const sha256 = digest(bytes);
-      const existing = current.images[imageId];
-      if (existing) {
+      const previous = this.#readState(sessionHash);
+      const existing = previous?.images[imageId];
+      const file = existing && lstatSync(this.#blobPath(sessionHash, imageId), { throwIfNoEntry: false });
+      if (existing?.expiresAt > now && file?.isFile() && !file.isSymbolicLink() && file.size === existing.size) {
         if (existing.sha256 !== sha256 || existing.size !== bytes.length || existing.mimeType !== mimeType.toLowerCase()) {
           throw new Error("Image identifier collision; existing original was retained");
+        }
+        if (historyKey && !existing.historyKey) {
+          existing.historyKey = historyKey;
+          this.#writeState(previous);
         }
         return { stored: false, sha256, size: bytes.length };
       }
 
       if (bytes.length > this.maxBytes) throw new Error("Image exceeds the image-store capacity");
+      this.#cleanupLocked(now);
+      const states = this.#readAllStates();
+      const current = states.get(sessionHash) ?? this.#emptyState(sessionHash);
       this.#makeRoom(states, bytes.length);
       const blobPath = this.#blobPath(sessionHash, imageId);
       const temporary = join(this.blobDir, `.${basename(blobPath)}.${randomUUID()}.tmp`);
@@ -105,6 +114,7 @@ export class ImageStore {
         wroteBlob = true;
         current.images[imageId] = {
           sha256,
+          historyKey,
           mimeType: mimeType.toLowerCase(),
           size: bytes.length,
           createdAt: now,
@@ -120,6 +130,29 @@ export class ImageStore {
         }
         throw error;
       }
+    });
+  }
+
+  deliveredHistory(keys) {
+    return this.#withLock(() => {
+      const matches = new Map();
+      const now = Date.now();
+      for (const [sessionHash, state] of this.#readAllStates()) {
+        for (const imageId of state.delivered) {
+          const record = state.images[imageId];
+          const key = record.historyKey;
+          if (!key || !keys.has(key) || record.expiresAt <= now) continue;
+          matches.set(key, {
+            id: imageId,
+            getOriginal: () => this.#withLock(() => {
+              const current = this.#readState(sessionHash);
+              if (current?.images[imageId]?.historyKey !== key || !current.delivered.includes(imageId)) return null;
+              return this.#getFromState(current, imageId);
+            }),
+          });
+        }
+      }
+      return matches;
     });
   }
 
@@ -235,6 +268,7 @@ export class ImageStore {
     for (const [imageId, record] of Object.entries(value.images)) {
       this.#validateImageId(imageId);
       if (!record || !HASH.test(record.sha256) || !MIME_TYPE.test(record.mimeType)
+        || (record.historyKey !== undefined && (typeof record.historyKey !== "string" || !HASH.test(record.historyKey)))
         || !Number.isSafeInteger(record.size) || record.size < 1 || record.size > this.maxImageBytes
         || !Number.isSafeInteger(record.createdAt) || !Number.isSafeInteger(record.expiresAt)) {
         throw new Error("Invalid image-store image metadata");

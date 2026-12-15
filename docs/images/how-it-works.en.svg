@@ -39,4 +39,4 @@
 <rect x="724" y="491" width="132" height="40" rx="4" fill="url(#stripes)"/><text x="732" y="505" class="number">6</text><use href="#original" transform="translate(790 514)"/>
 <rect x="860" y="491" width="132" height="40" rx="4" fill="#e5e4df"/><text x="868" y="505" class="number" style="fill:#52616f">7 · New</text><use href="#original" transform="translate(926 514)"/>
 <text x="44" y="555" class="note">Image 1 stays a placeholder; image 2 changes; originals 3–7 form the latest-five window.</text>
-<text x="32" y="607" class="foot">This illustrates prefix equality, not measured cache hits. Cache reuse is controlled by the upstream service.</text><text x="32" y="630" class="foot">Only eligible view_image outputs in the current user turn are processed; new images are sent in full first.</text></svg>
+<text x="32" y="607" class="foot">The diagram shows matching prefixes. The upstream service determines cache reuse.</text><text x="32" y="630" class="foot">The window spans turns on the same route in one chat. New view_image outputs are sent in full first.</text></svg>

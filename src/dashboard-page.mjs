@@ -374,7 +374,7 @@ function startTransport(){
   try{
    const result=await hostRequest('ui/initialize',{
     protocolVersion:'2026-01-26',
-    appInfo:{name:'codex-image-window-dashboard',version:'0.3.1'},
+    appInfo:{name:'codex-image-window-dashboard',version:'0.3.2'},
     appCapabilities:{availableDisplayModes:['inline','fullscreen']},
    });
    if(stopped)return;if(result?.protocolVersion!=='2026-01-26')throw new Error('unsupported-ui-protocol');

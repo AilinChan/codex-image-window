@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { rewriteImageWindow, sessionKeyFromRequest } from "../src/policy.mjs";
+import { rewriteImageWindow, sessionKeyFromRequest, threadKeyFromRequest } from "../src/policy.mjs";
 import {
   filesWithin,
   identifiedRequest,
@@ -138,6 +138,36 @@ test("successful delivery in one chat cannot retire images in another or unident
   assert.equal(unidentified.report.omitted, 0);
 });
 
+test("only matching delivered history is reused while the original remains accessible", (context) => {
+  const { store } = temporaryStore(context);
+  const original = toolImageRequest(4);
+  const options = (turnId) => {
+    const request = identifiedRequest("same-chat", turnId);
+    return { store, keepLatest: 1, turnId, sessionKey: sessionKeyFromRequest(request, original),
+      threadKey: threadKeyFromRequest(request, original) };
+  };
+  const first = options("first");
+  const initial = rewriteImageWindow(original, { ...first, threadKey: undefined });
+  store.markDelivered(first.sessionKey, initial.sentImageIds);
+  const indexed = rewriteImageWindow(original, first);
+  assert.equal(indexed.report.omitted, 3);
+  const followUp = structuredClone(original);
+  followUp.input.push({ type: "message", role: "user", content: "continue" });
+  followUp.input[2].output[0] = imageContent(Buffer.from("different"));
+  const next = options("next");
+  const result = rewriteImageWindow(followUp, next);
+  assert.equal(result.report.firstExposure, 1);
+  assert.deepEqual(result.report.omittedIds, initial.sentImageIds.slice(1, 3));
+  assert.deepEqual(result.body.input[2].output[0], followUp.input[2].output[0]);
+  const lookup = store.deliveredHistory.bind(store);
+  store.deliveredHistory = (keys) => {
+    const receipts = lookup(keys);
+    for (const receipt of receipts.values()) receipt.getOriginal = () => null;
+    return receipts;
+  };
+  assert.strictEqual(rewriteImageWindow(followUp, next).body, followUp);
+});
+
 test("conflicting header and body identities fail closed instead of merging ledgers", () => {
   const body = toolImageRequest(1);
   const conflicting = {
@@ -150,6 +180,7 @@ test("conflicting header and body identities fail closed instead of merging ledg
   body.conversation_id = "body-chat";
   body.metadata = { conversation_id: "metadata-body-chat", turn_id: "body-turn" };
   assert.equal(sessionKeyFromRequest(conflicting, body), null);
+  assert.equal(threadKeyFromRequest(conflicting, body), null);
 });
 
 test("only image outputs paired by call_id with view_image enter the rolling window", (context) => {

@@ -104,7 +104,7 @@ async function fixture(t, { proxyToken = null, badDashboardToken, upstreamPath =
   const start = async () => {
     proxy = createProxyServer({ port: 0, dashboard: true, dataDir, keepLatest: 1, upstreamTimeoutMs: 10_000, proxyToken,
       upstreamBaseUrl: `http://127.0.0.1:${upstreamPort}${upstreamPath}`, maxRequestBytes,
-      status: { application: "codex-image-window", version: "0.3.1", followingConfig: true } });
+      status: { application: "codex-image-window", version: "0.3.2", followingConfig: true } });
     port = await listen(proxy);
   };
   await start();
@@ -160,6 +160,96 @@ function body(count = 3, stream = true) {
 }
 
 function sentImages(request) { return request.body.input[2].output.filter((item) => item.type === "input_image"); }
+
+function nextTurn(turnId, threadId = "dashboard-integration-chat") {
+  return { "x-codex-turn-metadata": JSON.stringify({ thread_id: threadId, turn_id: turnId }) };
+}
+
+test("follow-ups reuse confirmed images across restarts and roll the same window into the next turn", async (t) => {
+  const state = await fixture(t);
+  const original = body();
+  await state.request(original);
+  await state.settled(1);
+  await state.restart();
+  const followUp = { ...original, input: [...original.input, { type: "message", role: "user", content: [image(4)] }] };
+  await state.request(followUp, nextTurn("second"));
+  const snapshot = await state.settled(1);
+  assert.equal(snapshot.recentRequests[0].omitted, 2);
+  assert.equal(snapshot.recentRequests[0].firstExposure, 0);
+  assert.deepEqual(sentImages(state.received[1]), [image(2)]);
+  assert.deepEqual(state.received[1].body.input.at(-1), followUp.input.at(-1));
+  const store = new ImageStore(join(state.dataDir, "store"));
+  const firstId = state.received[1].body.input[2].output[0].text.match(/IWU-[a-f0-9]{64}/)[0];
+  assert.deepEqual(store.getById(firstId).bytes, Buffer.from(image(0).image_url.split(",")[1], "base64"));
+  followUp.input.push(...body(2).input.slice(1).map((item) => ({ ...item, call_id: "second-batch" })));
+  await state.request(followUp, nextTurn("second"));
+  const mixed = await state.settled(2);
+  assert.equal(mixed.recentRequests[0].firstExposure, 2);
+  assert.equal(mixed.recentRequests[0].omitted, 3);
+  assert.equal(sentImages(state.received[2]).length, 0);
+  assert.deepEqual(state.received[2].body.input.at(-1).output, [image(0), image(1)]);
+  followUp.input.push({ type: "message", role: "user", content: "another question" });
+  await state.request(followUp, nextTurn("third"));
+  const third = await state.settled(3);
+  assert.equal(third.recentRequests[0].omitted, 4);
+  assert.deepEqual(state.received[3].body.input.at(-2).output.at(-1), image(1));
+});
+
+test("failed delivery, changed threads and reused current call IDs cannot borrow historical receipts", async (t) => {
+  const state = await fixture(t);
+  const original = body();
+  state.replies.push({ status: 502 });
+  await state.request(original);
+  await state.settled(1);
+  const followUp = { ...original, input: [...original.input, { type: "message", role: "user", content: "retry" }] };
+  await state.request(followUp, nextTurn("second"));
+  assert.equal((await state.settled(2)).recentRequests[0].firstExposure, 3);
+  assert.deepEqual(state.received[1].body, followUp);
+  await state.request(followUp, nextTurn("third"));
+  assert.equal((await state.settled(3)).recentRequests[0].omitted, 2);
+  await state.request(followUp, nextTurn("fourth", "another-thread"));
+  await state.request(original, nextTurn("fifth"));
+  await state.settled(5);
+  assert.deepEqual(state.received[3].body, followUp);
+  assert.deepEqual(state.received[4].body, original);
+});
+
+test("zstd follow-ups keep receipts isolated by route and upstream URL", async (t) => {
+  const state = await fixture(t);
+  const payload = body();
+  await state.request(payload);
+  await state.settled(1);
+  payload.input.push({ type: "message", role: "user", content: "continue" });
+  const raw = zstdCompressSync(JSON.stringify(payload));
+  const [route] = state.proxy.iwu.routes;
+  for (const [index, destination] of [
+    { ...route, id: "different-route" }, { ...route, upstreamBaseUrl: route.upstreamBaseUrl + "/another" }, route,
+  ].entries()) {
+    state.proxy.iwu.updateRoutes([destination]);
+    await state.request(raw, { ...nextTurn("retry-" + index), "content-encoding": "zstd" });
+    const snapshot = await state.settled(index + 2);
+    assert.equal(snapshot.recentRequests[0].omitted, index === 2 ? 2 : 0);
+    if (index < 2) assert.deepEqual(state.received.at(-1).raw, raw);
+  }
+  const forwarded = JSON.parse(zstdDecompressSync(state.received.at(-1).raw));
+  assert.deepEqual(sentImages({ body: forwarded }), [image(2)]);
+});
+
+test("turn boundaries reject split pairs, duplicate IDs, stale readers and reversed outputs", async (t) => {
+  const state = await fixture(t);
+  const [user, call, output] = body().input;
+  const define = { ...call, call_id: "define", input: 'store("show", "async()=>image(await tools.view_image({path}))")' };
+  const run = { ...call, input: 'await eval(load("show"))()' };
+  for (const [index, input] of [
+    [user, call, user, output], [user, output, call, user], [user, call, output, user, call, output],
+    [user, define, user, run, { ...output, output: [image(0)] }, user],
+  ].entries()) {
+    await state.request({ input });
+    const snapshot = await state.settled(index + 1);
+    assert.equal(snapshot.recentRequests[0].candidates, 0);
+    assert.deepEqual(state.received.at(-1).body.input, input);
+  }
+});
 
 test("dashboard and real image storage measure first exposure and repeated-image omission over HTTP", async (t) => {
   const state = await fixture(t);

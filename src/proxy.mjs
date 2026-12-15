@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { zstdCompress, zstdDecompress, constants as zlibConstants } from "node:zlib";
 import { ImageStore } from "./store.mjs";
-import { rewriteImageWindow, sessionKeyFromRequest, turnIdFromRequest } from "./policy.mjs";
+import { rewriteImageWindow, sessionKeyFromRequest, threadKeyFromRequest, turnIdFromRequest } from "./policy.mjs";
 import { observeResponseEvidence } from "./response-evidence.mjs";
 import { createDashboard } from "./dashboard.mjs";
 
@@ -525,10 +525,12 @@ export function createProxyServer(options = {}) {
         sessionKey = sessionKeyFromRequest(request, body);
         turnId = turnIdFromRequest(request, body);
         if (activeSettings.enabled && typeof sessionKey === "string" && sessionKey) {
-          sessionKey = createHash("sha256")
-            .update(`codex-image-window-provider-v1\0${selection.route.id}\0${selection.route.base.href}\0${sessionKey}`)
+          const providerKey = (key) => key && createHash("sha256")
+            .update(`codex-image-window-provider-v1\0${selection.route.id}\0${selection.route.base.href}\0${key}`)
             .digest("hex");
-          const rewritten = rewriteImageWindow(body, { sessionKey, turnId, store, keepLatest: activeSettings.keepLatest });
+          sessionKey = providerKey(sessionKey);
+          const threadKey = providerKey(threadKeyFromRequest(request, body));
+          const rewritten = rewriteImageWindow(body, { sessionKey, threadKey, turnId, store, keepLatest: activeSettings.keepLatest });
           report = rewritten.report;
           if (report?.reason === "store-or-policy-error") telemetry?.error("store-or-policy-error");
           if (rewritten?.report?.enabled === true && Array.isArray(rewritten.sentImageIds)) {

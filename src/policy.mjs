@@ -63,6 +63,13 @@ export function sessionKeyFromRequest(request, body) {
   return createHash("sha256").update(`codex-image-window-session-v1\0${selected.threadId}\0${selected.turnId ?? ""}`).digest("hex");
 }
 
+export function threadKeyFromRequest(request, body) {
+  let selected;
+  try { selected = identity(request, body); } catch { return null; }
+  if (!selected?.turnId) return null;
+  return createHash("sha256").update("codex-image-window-thread-v1\0").update(selected.threadId).digest("hex");
+}
+
 export function turnIdFromRequest(request, body) {
   let selected;
   try { selected = identity(request, body); } catch { return null; }
@@ -157,20 +164,25 @@ function execImageCount(source, readers) {
   return loop ? Infinity : count;
 }
 
-function viewImageCalls(items, currentTurnStart) {
+function viewImageCalls(items, start) {
   const calls = new Map();
   const readers = new Map();
+  let boundary = -1;
   for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
     const item = items[itemIndex];
+    if (item?.type === "message" && item.role === "user") {
+      boundary = itemIndex;
+      readers.clear();
+    }
     if (!validId(item?.call_id) || !["function_call", "custom_tool_call"].includes(item.type)) continue;
-    if (calls.has(item.call_id) || itemIndex <= currentTurnStart) {
+    if (calls.has(item.call_id) || boundary < start) {
       calls.set(item.call_id, null);
       continue;
     }
     let count = item.name === "view_image" ? 1 : 0;
     if (item.type === "custom_tool_call" && (item.name === "exec" || item.name === "functions.exec")
       && typeof item.input === "string") count = execImageCount(item.input, readers);
-    calls.set(item.call_id, count ? { type: item.type, count, itemIndex } : null);
+    calls.set(item.call_id, count ? { type: item.type, count, itemIndex, boundary } : null);
   }
   return calls;
 }
@@ -185,8 +197,8 @@ function recognizedImages(roots) {
   return found;
 }
 
-function viewOutputCandidates(items, currentTurnStart) {
-  const calls = viewImageCalls(items, currentTurnStart);
+function viewOutputCandidates(items, start) {
+  const calls = viewImageCalls(items, start);
   const candidates = [];
   const outputCounts = new Map();
   for (const item of items) {
@@ -194,15 +206,17 @@ function viewOutputCandidates(items, currentTurnStart) {
     const callId = toolOutputCallId(item);
     if (validId(callId)) outputCounts.set(callId, (outputCounts.get(callId) ?? 0) + 1);
   }
+  let boundary = -1;
   for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
     const item = items[itemIndex];
+    if (item?.type === "message" && item.role === "user") boundary = itemIndex;
     if (!eligibleToolOutput(item)) continue;
     const callId = toolOutputCallId(item);
     if (!validId(callId)) continue;
     if (outputCounts.get(callId) !== 1) continue;
     const call = calls.get(callId);
     if (!call) continue;
-    if (itemIndex <= currentTurnStart || call.itemIndex <= currentTurnStart) continue;
+    if (call.boundary !== boundary || call.itemIndex >= itemIndex) continue;
     const expectedType = item.type === "function_call_output" ? "function_call"
       : item.type === "custom_tool_call_output" ? "custom_tool_call"
         : call.type;
@@ -253,22 +267,19 @@ function cloneInputItem(item, replacements) {
   return Object.fromEntries(Object.entries(item).map(([key, child]) => [key, roots.has(child) ? replaceImages(child, replacements) : child]));
 }
 
-function opaqueImageId(store, sessionKey, item, callId, imageOrdinal, bytes) {
+function imageOccurrence({ item, callId, imageOrdinal, bytes }) {
   const digest = createHash("sha256").update(bytes).digest("hex");
   const sourceId = validId(callId) ? callId : item.id;
   if (!validId(sourceId)) throw new Error("missing-stable-image-source-id");
   // A unique call_id has one output; retain its zero ordinal for cache-ID compatibility.
-  const occurrence = JSON.stringify([item.type, sourceId, 0, imageOrdinal, digest]);
-  const id = store.imageIdFor(sessionKey, occurrence);
-  if (typeof id !== "string" || !/^IWU-[a-f0-9]{64}$/.test(id)) throw new Error("invalid-image-id");
-  return id;
+  return JSON.stringify([item.type, sourceId, 0, imageOrdinal, digest]);
 }
 
 function disabled(body, reason) {
   return { body, sentImageIds: [], report: { enabled: false, omitted: 0, reason } };
 }
 
-export function rewriteImageWindow(body, { sessionKey, store, keepLatest = 5, turnId } = {}) {
+export function rewriteImageWindow(body, { sessionKey, threadKey, store, keepLatest = 5, turnId } = {}) {
   if (!sessionKey || !/^[a-f0-9]{64}$/.test(sessionKey) || !store) return disabled(body, "missing-session-or-store");
   if (!validId(turnId)) return disabled(body, "missing-turn-identity");
   if (!Number.isSafeInteger(keepLatest) || keepLatest < 1 || keepLatest > 100) return disabled(body, "invalid-window-size");
@@ -279,29 +290,36 @@ export function rewriteImageWindow(body, { sessionKey, store, keepLatest = 5, tu
   if (currentTurnStart < 0) return disabled(body, "missing-current-turn-boundary");
 
   try {
-    const eligible = viewOutputCandidates(body.input, currentTurnStart);
+    const acrossTurns = typeof threadKey === "string" && /^[a-f0-9]{64}$/.test(threadKey)
+      && typeof store.deliveredHistory === "function";
+    const eligible = viewOutputCandidates(body.input, acrossTurns ? 0 : currentTurnStart);
     if (!eligible.length) return disabled(body, "no-eligible-images");
-    const candidates = [];
-    for (const candidate of eligible) {
-      const id = opaqueImageId(store, sessionKey, candidate.item, candidate.callId, candidate.imageOrdinal, candidate.bytes);
-      store.register(sessionKey, id, candidate.mimeType, candidate.bytes);
-      candidates.push({ ...candidate, id });
+    const candidates = eligible.map((candidate) => {
+      const occurrence = imageOccurrence(candidate);
+      const historyKey = acrossTurns ? createHash("sha256").update(threadKey).update("\0").update(occurrence).digest("hex") : undefined;
+      return { ...candidate, occurrence, historyKey };
+    });
+    const prior = candidates.filter((candidate) => candidate.itemIndex < currentTurnStart);
+    const receipts = prior.length ? store.deliveredHistory(new Set(prior.map((candidate) => candidate.historyKey))) : new Map();
+    for (const candidate of candidates) {
+      candidate.receipt = candidate.itemIndex < currentTurnStart ? receipts.get(candidate.historyKey) : undefined;
+      candidate.id = candidate.receipt?.id ?? store.imageIdFor(sessionKey, candidate.occurrence);
+      if (typeof candidate.id !== "string" || !/^IWU-[a-f0-9]{64}$/.test(candidate.id)) throw new Error("invalid-image-id");
+      if (!candidate.receipt) store.register(sessionKey, candidate.id, candidate.mimeType, candidate.bytes, candidate.historyKey);
     }
 
-    if (!candidates.length) return disabled(body, "no-eligible-images");
-
-    const delivered = candidates.map(({ id }) => store.isDelivered(sessionKey, id));
+    const delivered = candidates.map(({ id, receipt }) => Boolean(receipt) || store.isDelivered(sessionKey, id));
+    const tailStart = Math.max(0, candidates.length - keepLatest);
     const retrievable = candidates.map((candidate, index) => {
-      if (!delivered[index]) return false;
+      if (!delivered[index] || index >= tailStart) return false;
       try {
-        const stored = store.get(sessionKey, candidate.id);
+        const stored = candidate.receipt ? candidate.receipt.getOriginal() : store.get(sessionKey, candidate.id);
         return Boolean(stored && stored.mimeType === candidate.mimeType && Buffer.isBuffer(stored.bytes)
           && stored.bytes.equals(candidate.bytes));
       } catch {
         return false;
       }
     });
-    const tailStart = Math.max(0, candidates.length - keepLatest);
     const replacements = new Map();
     const omittedIds = [];
     let firstExposure = 0;
@@ -312,7 +330,7 @@ export function rewriteImageWindow(body, { sessionKey, store, keepLatest = 5, tu
       if (delivered[index] && retrievable[index] && index < tailStart) {
         replacements.set(candidate.node, `[IWU: earlier image omitted; retrieve original with iwu_view_image using id ${candidate.id}]`);
         omittedIds.push(candidate.id);
-      } else {
+      } else if (!candidate.receipt) {
         sentImageIds.push(candidate.id);
       }
     }

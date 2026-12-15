@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { createProxyServer, closeProxyServer, loadProviderRoutes } from "./proxy.mjs";
 import { createProviderConfigFollower } from "./provider-config.mjs";
 
-export const RUNTIME_VERSION = "0.3.1";
+export const RUNTIME_VERSION = "0.3.2";
 
 export function configuredProxyIdentity({ dataDir } = {}) {
   const port = Number(process.env.IWU_PROXY_PORT ?? process.env.IWU_PORT ?? 17893);

@@ -192,7 +192,7 @@ test("unrelated images, ambiguous calls and stale stored readers are never selec
   }
 });
 
-test("historical images stay outside the current turn and delivery state remains turn-scoped", () => {
+test("without a thread key the window and delivery state remain turn-scoped", () => {
   const store = new MemoryStore();
   const firstTurnKey = sessionKeyFromRequest(metadataRequest("thread-one", "turn-one"), {});
   const firstTurnBatch = viewBatch(Array.from({ length: 8 }, (_, index) => dataUrl(`old-page-${index}`)), "old-view-call");
