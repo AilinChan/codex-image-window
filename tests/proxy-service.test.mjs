@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createDashboardClient } from "../src/dashboard-client.mjs";
 
 const rootDir = fileURLToPath(new URL("..", import.meta.url));
 const mcpEntrypoint = fileURLToPath(new URL("../src/mcp-server.mjs", import.meta.url));
@@ -71,6 +72,16 @@ function testEnvironment(state, port) {
   return env;
 }
 
+function initializeMcp(env) {
+  const result = spawnSync(process.execPath, [mcpEntrypoint], {
+    cwd: rootDir, env, encoding: "utf8", input: initialize, timeout: 8000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout.trim()).result.serverInfo.name, "codex-image-window");
+  return result;
+}
+
 async function freePort() {
   const server = createServer();
   await new Promise((resolve, reject) => {
@@ -110,16 +121,7 @@ test("detached proxy outlives the MCP process, reuses one runtime, and shuts dow
   const state = makeWorkspace(t);
   const port = await freePort();
   state.services.push({ port });
-  const first = spawnSync(process.execPath, [mcpEntrypoint], {
-    cwd: rootDir,
-    env: testEnvironment(state, port),
-    encoding: "utf8",
-    input: initialize,
-    timeout: 8000,
-  });
-  assert.equal(first.error, undefined);
-  assert.equal(first.status, 0, first.stderr);
-  assert.equal(JSON.parse(first.stdout.trim()).result.serverInfo.name, "codex-image-window");
+  const first = initializeMcp(testEnvironment(state, port));
   assert.match(first.stderr, new RegExp(`IWU proxy (?:listening on|reusing) http://127\\.0\\.0\\.1:${port}`));
 
   const initialStatus = await (async () => {
@@ -153,6 +155,78 @@ test("detached proxy outlives the MCP process, reuses one runtime, and shuts dow
   assert.equal(await readStatus(port), null);
 });
 
+test("detached proxy follows a restored root Codex gateway after MCP EOF and counts images", async (t) => {
+  const state = makeWorkspace(t);
+  const received = [];
+  const upstream = createServer((request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => { body += chunk; });
+    request.once("end", () => {
+      received.push({ url: request.url, body });
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end('data: {"type":"response.completed","response":{"id":"synthetic","status":"completed"}}\n\n');
+    });
+  });
+  await new Promise((resolve, reject) => {
+    upstream.once("error", reject);
+    upstream.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(async () => {
+    upstream.closeAllConnections();
+    await new Promise((resolve) => upstream.close(resolve));
+  });
+  const gateway = `http://127.0.0.1:${upstream.address().port}/backend-api/codex`;
+  const directConfig = `openai_base_url = "${gateway}"\n`;
+  writeFileSync(state.configFile, directConfig);
+  const previous = { ...routeConfig.routes[0], localBasePath: "/__iwu/providers/synthetic" };
+  writeFileSync(state.routesFile, JSON.stringify({ version: 1, routes: [previous] }));
+
+  const port = await freePort();
+  state.services.push({ port });
+  const env = { ...testEnvironment(state, port), IWU_FOLLOW_CONFIG: "1" };
+  initializeMcp(env);
+  const status = await readStatus(port);
+  assert.equal(status.followingConfig, true);
+  const { routes } = JSON.parse(readFileSync(state.routesFile, "utf8"));
+  const route = routes.find((entry) => entry.upstreamBaseUrl === gateway);
+  assert.ok(route, "the root gateway must be added alongside the existing provider");
+  assert.deepEqual(routes.find((entry) => entry.id === previous.id), previous);
+  const localBase = `http://127.0.0.1:${port}${route.localBasePath}`;
+  const routedConfig = `openai_base_url = "${localBase}"\n`;
+  assert.equal(readFileSync(state.configFile, "utf8"), routedConfig);
+
+  // The gateway writes its direct URL back after the MCP client has disconnected.
+  writeFileSync(state.configFile, directConfig);
+  assert.ok(await waitUntil(() => readFileSync(state.configFile, "utf8") === routedConfig),
+    "the detached process must restore the route on the next configuration poll");
+  const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg==";
+  const body = JSON.stringify({ thread_id: "gateway-test", turn_id: "turn-1", stream: true, input: [
+    { type: "message", role: "user", content: [{ type: "input_text", text: "Read the image" }] },
+    { type: "function_call", name: "view_image", call_id: "read-image", arguments: "{}" },
+    { type: "function_call_output", call_id: "read-image", output: [{ type: "input_image", image_url: pixel }] },
+  ] });
+  const response = await fetch(`${localBase}/responses`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(5000),
+    body,
+  });
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /response\.completed/);
+  assert.deepEqual(received, [{ url: "/backend-api/codex/responses", body }]);
+  const dashboard = createDashboardClient({ env });
+  let snapshot;
+  assert.ok(await waitUntil(async () => {
+    snapshot = await dashboard.read();
+    return snapshot.metrics.inFlight === 0;
+  }), "the dashboard must settle after receiving the upstream completion event");
+  assert.equal(snapshot.status.pid, status.pid);
+  assert.equal(snapshot.status.routeCount, 2);
+  assert.equal(snapshot.metrics.completedRequests, 1);
+  assert.equal(snapshot.metrics.firstExposure, 1);
+});
+
 test("detached startup rejects a foreign port owner without changing temporary configuration", async (t) => {
   const state = makeWorkspace(t);
   const server = createServer((_request, response) => {
@@ -168,17 +242,8 @@ test("detached startup rejects a foreign port owner without changing temporary c
   const beforeConfig = readFileSync(state.configFile, "utf8");
   const beforeRoutes = readFileSync(state.routesFile, "utf8");
 
-  const result = spawnSync(process.execPath, [mcpEntrypoint], {
-    cwd: rootDir,
-    env: testEnvironment(state, port),
-    encoding: "utf8",
-    input: initialize,
-    timeout: 8000,
-  });
-  assert.equal(result.error, undefined);
-  assert.equal(result.status, 0, result.stderr);
+  const result = initializeMcp(testEnvironment(state, port));
   assert.match(result.stderr, /proxy failed to start; MCP image retrieval remains available/);
-  assert.equal(JSON.parse(result.stdout.trim()).result.serverInfo.name, "codex-image-window");
   assert.equal(readFileSync(state.configFile, "utf8"), beforeConfig);
   assert.equal(readFileSync(state.routesFile, "utf8"), beforeRoutes);
   assert.equal((await readStatus(port)).application, "another-local-service", "the foreign service must remain unclaimed as an IWU runtime");

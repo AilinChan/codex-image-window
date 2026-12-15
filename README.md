@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md)
 
 Codex Image Window keeps recent tool images available while replacing older, already-delivered images with retrievable IDs. It runs locally as a Codex plugin: a loopback Responses API proxy handles the image window, and the `iwu_view_image` MCP tool returns cached originals.
 
-[How it works](#how-it-works) · [Measured benefits](#measured-benefits) · [Quick start](#quick-start) · [Image behavior](#image-behavior) · [Configuration](#configuration)
+[How it works](#how-it-works) · [Measured benefits](#measured-benefits) · [Quick start](#quick-start) · [Dashboard UI](#dashboard-ui) · [Image behavior](#image-behavior) · [Configuration](#configuration)
 
 ## What it does
 
@@ -21,6 +21,7 @@ Codex Image Window keeps recent tool images available while replacing older, alr
 | Original-image retrieval | Retrieves a cached original using the exact `IWU-…` ID in its placeholder. |
 | Provider following | Checks supported Codex provider URLs at startup and every second, maintaining a separate local route for each upstream. |
 | Local storage | Stores originals and route mappings outside the versioned plugin cache. |
+| Dashboard UI | Exposes request metrics, errors, and settings through an MCP Apps resource and compatible host entrypoints. |
 | Small runtime | Uses Node.js built-in modules, with **zero third-party npm dependencies**. |
 
 ## How it works
@@ -73,14 +74,14 @@ codex plugin --help
 
 ### 2. Download and install
 
-Download **`codex-image-window-0.2.0.zip`** from [Releases](https://github.com/AilinChan/codex-image-window/releases/latest), extract it, and open a terminal in the `codex-image-window` directory containing `plugin.json`:
+Download [`codex-image-window-0.3.0.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.0/codex-image-window-0.3.0.zip) from [Releases](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.0). Extract it and run the following commands in the `codex-image-window` directory containing `plugin.json`.
 
 ```sh
 codex plugin marketplace add .
 codex plugin add codex-image-window@codex-image-window-local
 ```
 
-The ZIP includes the runtime, plugin manifests, local marketplace, license, and these instructions. Installation uses those files directly; no build step or `npm install` is required. Keep the extracted folder as the local marketplace source.
+The ZIP includes the runtime, dashboard MCP App, plugin manifests, local marketplace, license, and these instructions. Installation uses those files directly; no build step or `npm install` is required. Keep the extracted folder as the local marketplace source.
 
 ### 3. Open Codex
 
@@ -94,14 +95,46 @@ To inspect the running proxy in PowerShell:
 Invoke-RestMethod http://127.0.0.1:17894/__iwu/status
 ```
 
-Its response includes the application name, version, process ID, route count, and image-window size.
+Its response includes the application name, version, process ID, route count, image-window size, enabled state, and upstream timeout.
+
+## Dashboard UI
+
+The plugin exposes **图片窗口** (“Image Window”) as an MCP Apps resource with global and thread entrypoints. Compatible hosts can open it from a sidebar or conversation panel. The app reads request metrics, shows errors, and updates settings through local MCP tools.
+
+The dashboard refreshes every **2 seconds** while visible. Use **暂停刷新 / 恢复刷新** to pause or resume polling. The status indicator and error history show plugin errors and connection state. To read a status summary in a terminal, run `npm run dashboard:status` or `node src/dashboard-launcher.mjs status` from the plugin directory. With a custom `IWU_DATA_DIR`, `CODEX_HOME`, or proxy port, use the same environment as the proxy.
+
+**在线** (“Online”) means the dashboard can read the local proxy’s status. Counters cover requests that have passed through this proxy since startup or the last reset. The configuration follower also routes a supported loopback root `openai_base_url` ending in `/backend-api/codex` through the proxy. Requests sent to endpoints outside the follower’s supported routes are not included.
+
+### Change configuration while running
+
+| Dashboard control | Default | Allowed values |
+| --- | --- | --- |
+| Enable image window | On | On / off; off forwards original request bodies. |
+| Recent images to retain | 5 | Integer from 1 to 100. |
+| Upstream idle timeout | 300 seconds | Integer from 1 to 1800 seconds. |
+
+Choose **保存配置** to apply all three settings to subsequent requests without restarting Codex or the proxy. Requests already in progress retain their previous settings. Configuration is saved to **`<IWU_DATA_DIR>/settings.json`** and loaded on the next proxy start; saved values take precedence over startup defaults.
+
+### Read the live metrics
+
+| Metric | Meaning |
+| --- | --- |
+| Omitted images | Image occurrences replaced by placeholders during request rewriting; repeated occurrences of one image count separately. |
+| Request-body reduction | Total analyzed bytes before processing minus bytes after processing, with the percentage relative to the original total. Negative values mean the rewritten body grew. |
+| Requests / in flight | Requests handled by the proxy and those still running. |
+| Complete-response confirmations / failures | Requests with complete successful response and downstream delivery evidence, and requests recorded as failed. |
+| First-exposure originals retained | Image occurrences kept intact because delivery has not yet been confirmed; retries can count the same image again. |
+
+**Image and byte counters include analyzed requests that later fail.** Byte values compare the proxy's input and output request bodies; they do not measure bytes successfully delivered to the upstream. They exclude HTTP headers, responses, and separate original-image retrievals, and do not establish token, cost, cache-hit, or time savings.
+
+Counters belong to the current proxy process and start again after **重置统计**. The page keeps the latest **50 requests** and **20 errors**. **已知晓** clears the current error alert while preserving its history; resetting statistics preserves configuration, cached originals, and error history.
 
 ## Image behavior
 
-The proxy processes JSON `POST …/responses` requests with recognizable conversation and turn identities. Within the current turn, it pairs `view_image` calls and their outputs by `call_id`, using the last explicit user message as the turn boundary.
+The proxy processes uncompressed and zstd-compressed JSON `POST …/responses` requests with recognizable conversation and turn identities. Within the current turn, it pairs `view_image` calls and their outputs by `call_id`, using the last explicit user message as the turn boundary.
 
 1. **First delivery:** new images are sent in full and cached locally.
-2. **Delivery confirmation:** an HTTP success response, a complete `response.completed` SSE stream, and completed downstream delivery establish that the images were delivered.
+2. **Delivery confirmation** requires HTTP success, a valid `response.completed` event, and a clean end to the SSE stream. Normally the proxy also waits for downstream delivery to finish. If the client disconnects after the proxy sees the completion event, the proxy waits up to 10 seconds for the upstream stream to finish cleanly. A timeout or interrupted stream leaves the images unconfirmed.
 3. **Later requests:** eligible images outside the latest-five window are replaced with text containing their IWU IDs. Newly exposed images stay in full, so the window can temporarily exceed five images.
 4. **Revisit:** `iwu_view_image` reads a cached original by ID and returns its image content.
 
@@ -117,7 +150,7 @@ Supported endpoint settings use ordinary quoted TOML strings:
 
 | Setting | Selection |
 | --- | --- |
-| Root `openai_base_url` | `/v1` Responses API endpoint |
+| Root `openai_base_url` | A `/v1` Responses API endpoint or a local gateway such as Magpie at `/backend-api/codex` (loopback hosts `127.0.0.1`, `localhost`, and `[::1]` only for that path) |
 | `[model_providers.<name>]` → `base_url` | `wire_api = "responses"` or omitted |
 | `[profiles.<profile>.model_providers.<name>]` → `base_url` | `wire_api = "responses"` or omitted |
 
@@ -125,21 +158,21 @@ The follower preserves provider API paths, authentication fields, headers, model
 
 | Variable | Default / purpose |
 | --- | --- |
-| `IWU_KEEP_LATEST` | `5`; number of recent eligible images retained |
+| `IWU_KEEP_LATEST` | `5`; startup default for the recent-image window |
 | `CODEX_HOME` | `~/.codex`; Codex configuration home |
 | `IWU_DATA_DIR` | `<CODEX_HOME>/image-window`; image cache and default route storage |
 | `IWU_CONFIG_FILE` | `<CODEX_HOME>/config.toml`; configuration to follow |
 | `IWU_ROUTES_FILE` | `<IWU_DATA_DIR>/routes.json`; upstream mapping file |
-| `IWU_UPSTREAM_TIMEOUT_MS` | `300000`; upstream idle timeout in milliseconds |
+| `IWU_UPSTREAM_TIMEOUT_MS` | `300000`; startup default for the upstream idle timeout in milliseconds |
 
-These variables are read when the proxy starts. To change settings for an existing instance, close Codex and restart the computer, then set the variables in the terminal used to launch Codex. For example, in PowerShell:
+Use the dashboard to change the running image window and timeout. Environment variables are read at proxy startup; `IWU_KEEP_LATEST` and `IWU_UPSTREAM_TIMEOUT_MS` supply defaults when no valid saved dashboard configuration is available. For example, set a first-start default in PowerShell:
 
 ```powershell
 $env:IWU_KEEP_LATEST = "5"
 codex
 ```
 
-Keep the cache, route file, and configuration backups private. They contain image data, provider addresses, or the original configuration. Multiple MCP sessions share a compatible running proxy; the proxy continues running after an individual session closes.
+The dashboard saves its three settings together, so later starts use `settings.json` until those settings are changed. Keep the cache, route file, dashboard access key, and configuration backups private. They contain image data, provider addresses, local control credentials, or the original configuration. Multiple MCP sessions share a compatible running proxy; the proxy continues running after an individual session closes.
 
 ## Updating and removing
 
@@ -149,7 +182,7 @@ To replace an installed standalone version:
 2. Restart the computer to end the detached proxy process.
 3. Before reopening the Codex app, extract the new ZIP, run the two installation commands above, then open Codex.
 
-Keep `<CODEX_HOME>/image-window` during this process so the new proxy can use the existing upstream mappings and image cache.
+Keep `<CODEX_HOME>/image-window` during this process so the new proxy can use the existing upstream mappings, image cache, and saved dashboard settings.
 
 To remove the plugin permanently, follow steps 1 and 2, then restore each IWU local URL in `config.toml` to its corresponding `upstreamBaseUrl` from `routes.json` before reopening Codex. Restore only those URL values so current authentication and other settings are preserved. Keep the route file until the restored provider connection has been checked.
 
@@ -166,12 +199,12 @@ npm run check:release
 npm run package
 ```
 
-The tests cover image selection, completed-delivery evidence, cache integrity, MCP calls, proxy forwarding, configuration preservation, and detached-process behavior. The routing test starts temporary local upstreams and verifies an A → B provider change using a temporary configuration.
+The tests cover image selection, completed-delivery evidence, cache integrity, MCP calls, proxy forwarding, configuration preservation, detached-process behavior, dashboard authentication, live metrics, saved settings, and status queries. The routing test starts temporary local upstreams and verifies an A → B provider change using a temporary configuration.
 
 `npm run package` builds a ZIP and its SHA-256 file in `dist/` using an explicit runtime-file list. Tests, build tools, Git history, and local data stay outside the runtime ZIP. CI runs tests, routing checks, packaging, and independent archive verification on Windows, Linux, and macOS with Node.js 24 and 26.
 
 ```text
-src/                         Proxy, image policy, cache, and MCP server
+src/                         Proxy, image policy, cache, MCP server, and dashboard
 plugin.json + mcp.json        Portable plugin definition
 .codex-plugin/ + .mcp.json    Codex metadata and environment overlay
 .agents/plugins/             Local marketplace

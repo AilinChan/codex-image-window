@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { createProxyServer, closeProxyServer, loadProviderRoutes } from "./proxy.mjs";
 import { createProviderConfigFollower } from "./provider-config.mjs";
 
-export const RUNTIME_VERSION = "0.2.0";
+export const RUNTIME_VERSION = "0.3.0";
 
 export function configuredProxyIdentity({ dataDir } = {}) {
   const port = Number(process.env.IWU_PROXY_PORT ?? process.env.IWU_PORT ?? 17893);
@@ -29,6 +29,7 @@ export async function startConfiguredProxy({ dataDir } = {}) {
   const routes = existsSync(routesPath) ? loadProviderRoutes(routesPath) : null;
   const server = createProxyServer({
     dataDir: root,
+    dashboard: true,
     port,
     ...(routes?.length ? { routes } : follow
       // Nothing is redirected until the listener is ready and sync succeeds.
@@ -68,7 +69,10 @@ export async function startConfiguredProxy({ dataDir } = {}) {
         routesPath,
         port: server.address().port,
         onRoutes: (nextRoutes) => server.iwu.updateRoutes(nextRoutes),
-        onError: () => process.stderr.write("IWU provider sync failed; existing routes are retained.\n"),
+        onError: () => {
+          server.iwu.dashboard?.reportError("provider-sync-failed");
+          process.stderr.write("IWU provider sync failed; existing routes are retained.\n");
+        },
       });
       follower.sync();
       follower.start();

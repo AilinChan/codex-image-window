@@ -10,7 +10,7 @@
 
 Codex Image Window 保留近期工具图片，将较早且已确认送达的图片替换为可回看的 ID。插件在本机运行：Responses API 代理管理图片窗口，MCP 工具 `iwu_view_image` 按 ID 返回缓存原图。
 
-[插件原理](#插件原理) · [使用收益](#使用收益) · [快速开始](#快速开始) · [图片处理规则](#图片处理规则) · [配置](#配置)
+[插件原理](#插件原理) · [使用收益](#使用收益) · [快速开始](#快速开始) · [仪表盘界面](#仪表盘界面) · [图片处理规则](#图片处理规则) · [配置](#配置)
 
 ## 功能
 
@@ -21,6 +21,7 @@ Codex Image Window 保留近期工具图片，将较早且已确认送达的图�
 | 原图回看 | 使用占位符中的完整 `IWU-…` ID 取回缓存原图。 |
 | Provider 自动跟随 | 启动时及每秒检查受支持的 Codex 服务地址，为各上游保留独立路由。 |
 | 本地存储 | 原图与路由映射保存在插件版本缓存之外。 |
+| 仪表盘界面 | 通过 MCP Apps 资源和兼容客户端入口查看请求统计、错误并更新设置。 |
 | 轻量运行 | 仅使用 Node.js 内置模块，**零第三方 npm 依赖**。 |
 
 ## 插件原理
@@ -73,14 +74,14 @@ codex plugin --help
 
 ### 2. 下载并安装
 
-从 [Releases](https://github.com/AilinChan/codex-image-window/releases/latest) 下载 **`codex-image-window-0.2.0.zip`**，解压后在包含 `plugin.json` 的 `codex-image-window` 目录打开终端：
+从[发布页](https://github.com/AilinChan/codex-image-window/releases/tag/v0.3.0)下载 [`codex-image-window-0.3.0.zip`](https://github.com/AilinChan/codex-image-window/releases/download/v0.3.0/codex-image-window-0.3.0.zip)。解压后，进入包含 `plugin.json` 的 `codex-image-window` 目录，在终端执行以下命令。
 
 ```sh
 codex plugin marketplace add .
 codex plugin add codex-image-window@codex-image-window-local
 ```
 
-ZIP 包含运行源码、插件清单、本地 marketplace、许可证和中英文说明。安装直接使用这些文件，无需构建或执行 `npm install`。请保留解压目录，作为本地 marketplace 的来源。
+ZIP 包含运行源码、仪表盘 MCP App、插件清单、本地 marketplace、许可证和中英文说明。安装直接使用这些文件，无需构建或执行 `npm install`。请保留解压目录，作为本地 marketplace 的来源。
 
 ### 3. 打开 Codex
 
@@ -94,14 +95,46 @@ ZIP 包含运行源码、插件清单、本地 marketplace、许可证和中英�
 Invoke-RestMethod http://127.0.0.1:17894/__iwu/status
 ```
 
-返回内容包含应用名称、版本、进程 ID、路由数量和图片窗口大小。
+返回内容包含应用名称、版本、进程 ID、路由数量、图片窗口大小、启用状态和上游超时。
+
+## 仪表盘界面
+
+插件通过 MCP Apps 资源发布 **图片窗口**，并声明全局侧栏和会话面板入口。支持这些入口的客户端可以从侧栏或会话面板打开界面。仪表盘通过本地 MCP 工具读取请求统计、显示错误并更新设置。
+
+仪表盘可见时每 **2 秒**刷新。点击**暂停刷新 / 恢复刷新**可控制轮询；状态标记和错误历史显示插件报错及连接状态。需要在终端查看状态摘要时，在插件目录执行 `npm run dashboard:status` 或 `node src/dashboard-launcher.mjs status`。若使用自定义 `IWU_DATA_DIR`、`CODEX_HOME` 或代理端口，应使用与代理相同的环境变量。
+
+**在线**表示仪表盘可以读取本机代理的状态。统计从代理启动或上次重置时开始，仅包含经由该代理的请求。配置跟随器也会将受支持的根级本机回环地址 `openai_base_url`（路径以 `/backend-api/codex` 结尾）接入代理。发往跟随器支持范围以外地址的请求不会计入统计。
+
+### 运行中修改配置
+
+| 仪表盘配置 | 默认值 | 可选范围 |
+| --- | --- | --- |
+| 启用图片窗口 | 开启 | 开启 / 关闭；关闭时完整转发原请求体。 |
+| 保留最近图片 | 5 张 | 1–100 的整数。 |
+| 上游空闲超时 | 300 秒 | 1–1800 的整数，单位为秒。 |
+
+点击**保存配置**后，三项配置立即用于后续请求，无需重启 Codex 或代理；正在进行的请求继续使用原设置。配置写入 **`<IWU_DATA_DIR>/settings.json`**，下次代理启动时加载，已保存的值优先于启动默认值。
+
+### 查看实时收益
+
+| 指标 | 统计含义 |
+| --- | --- |
+| 累计省略图片 | 请求改写时替换为占位符的图片张次；同一图片在不同请求中被省略，会重复计数。 |
+| 累计请求体缩减 | 已分析请求的处理前总字节数减去处理后总字节数，百分比以处理前总量为分母；负值表示请求体变大。 |
+| 代理请求 / 进行中 | 经过代理的请求数，以及当前尚未结束的请求数。 |
+| 完整响应确认 / 失败 | 同时具备完整成功响应与下游传输完成证据的请求数，以及被记录为失败的请求数。 |
+| 首次保留原图 | 因尚未取得送达确认而完整保留的原图张次；重试可能再次计入同一图片。 |
+
+**图片与字节计数包含已分析、但后续失败的请求。** 字节数是代理处理前后请求体的比较，并非上游实际收到的字节数；不包含 HTTP 头、响应数据和单独的原图回看流量，也不代表 token、费用、缓存命中率或耗时收益。
+
+统计覆盖当前代理进程，点击**重置统计**后重新累计。页面保留最近 **50 条请求**和 **20 条错误**。点击**已知晓**可清除当前错误提示并保留历史；重置统计会保留配置、缓存原图和错误历史。
 
 ## 图片处理规则
 
-代理处理具有可识别会话与轮次标识的 JSON `POST …/responses` 请求。当前轮以最后一条明确的用户消息为边界，`view_image` 调用及其输出按 `call_id` 配对。
+代理处理具有可识别会话与轮次标识的 JSON `POST …/responses` 请求，支持未压缩和 zstd 压缩两种格式。当前轮以最后一条明确的用户消息为边界，`view_image` 调用及其输出按 `call_id` 配对。
 
 1. **首次发送：**新图片完整发送，并缓存到本机。
-2. **确认送达：**HTTP 成功状态、完整的 `response.completed` SSE 流及下游传输完成，共同确认图片已送达。
+2. **确认送达**需要 HTTP 成功状态、有效的 `response.completed` 事件和正常结束的 SSE 流。通常代理还会等待下游传输完成。如果代理收到完成事件后客户端断开，代理会再等最多 10 秒，确认上游正常结束。超时或流中断时，图片仍视为未确认送达。
 3. **后续请求：**最近 5 张窗口之外、已确认送达的合格图片替换为带 IWU ID 的文字占位符。新出现的图片继续完整保留，因此窗口可暂时超过 5 张。
 4. **再次查看：**`iwu_view_image` 根据 ID 读取缓存原图并返回图片内容。
 
@@ -117,7 +150,7 @@ Invoke-RestMethod http://127.0.0.1:17894/__iwu/status
 
 | 设置位置 | 接入条件 |
 | --- | --- |
-| 根级 `openai_base_url` | `/v1` Responses API 地址 |
+| 根级 `openai_base_url` | `/v1` Responses API 地址，或 Magpie 等本机网关的 `/backend-api/codex` 地址（仅限 `127.0.0.1`、`localhost`、`[::1]`） |
 | `[model_providers.<名称>]` 中的 `base_url` | `wire_api = "responses"` 或省略该字段 |
 | `[profiles.<配置名>.model_providers.<名称>]` 中的 `base_url` | `wire_api = "responses"` 或省略该字段 |
 
@@ -125,21 +158,21 @@ Invoke-RestMethod http://127.0.0.1:17894/__iwu/status
 
 | 环境变量 | 默认值或用途 |
 | --- | --- |
-| `IWU_KEEP_LATEST` | `5`；保留的近期合格图片数量 |
+| `IWU_KEEP_LATEST` | `5`；近期图片窗口的启动默认值 |
 | `CODEX_HOME` | `~/.codex`；Codex 配置目录 |
 | `IWU_DATA_DIR` | `<CODEX_HOME>/image-window`；原图缓存及默认路由目录 |
 | `IWU_CONFIG_FILE` | `<CODEX_HOME>/config.toml`；跟随的配置文件 |
 | `IWU_ROUTES_FILE` | `<IWU_DATA_DIR>/routes.json`；上游映射文件 |
-| `IWU_UPSTREAM_TIMEOUT_MS` | `300000`；上游空闲超时，单位毫秒 |
+| `IWU_UPSTREAM_TIMEOUT_MS` | `300000`；上游空闲超时的启动默认值，单位毫秒 |
 
-这些变量在代理启动时读取。调整已运行实例的设置时，先退出 Codex 并重启电脑，再在用于启动 Codex 的终端中设置变量。例如 PowerShell：
+运行中的图片窗口与超时设置通过仪表盘修改。环境变量在代理启动时读取；没有有效的仪表盘已保存配置时，`IWU_KEEP_LATEST` 和 `IWU_UPSTREAM_TIMEOUT_MS` 提供默认值。例如，在 PowerShell 中设置首次启动的默认值：
 
 ```powershell
 $env:IWU_KEEP_LATEST = "5"
 codex
 ```
 
-缓存、路由文件和配置备份应存放在私有目录，其中包含原图、provider 地址或原始配置。多个 MCP 会话可共用兼容的代理进程；单个会话结束后，代理继续运行。
+仪表盘会一并保存三项配置，之后启动时使用 `settings.json` 中的设置，直到再次修改。缓存、路由文件、仪表盘访问密钥和配置备份应存放在私有目录，其中包含原图、provider 地址、本机控制凭据或原始配置。多个 MCP 会话可共用兼容的代理进程；单个会话结束后，代理继续运行。
 
 ## 更新与移除
 
@@ -149,7 +182,7 @@ codex
 2. 重启电脑，结束独立运行的代理进程。
 3. 再次打开 Codex 应用前，解压新版 ZIP，执行上面的两条安装命令，再打开 Codex。
 
-更新过程中保留 `<CODEX_HOME>/image-window`，让新版代理继续使用原有上游映射和图片缓存。
+更新过程中保留 `<CODEX_HOME>/image-window`，让新版代理继续使用原有上游映射、图片缓存和已保存的仪表盘配置。
 
 永久移除时，先完成第 1、2 步，再根据 `routes.json` 将 `config.toml` 中属于 IWU 的本地 URL 恢复为对应的 `upstreamBaseUrl`，之后打开 Codex。只恢复 URL 字段，以保留当前认证及其他配置；确认服务连接恢复后，再处理路由文件。
 
@@ -166,12 +199,12 @@ npm run check:release
 npm run package
 ```
 
-测试覆盖图片选择、完整送达证据、缓存完整性、MCP 调用、代理转发、配置保留和独立进程行为。路由测试使用临时配置及本地上游，验证 provider 从 A 切换到 B 后的实际转发。
+测试覆盖图片选择、完整送达证据、缓存完整性、MCP 调用、代理转发、配置保留、独立进程行为，以及仪表盘认证、实时指标、配置持久化和状态查询。路由测试使用临时配置及本地上游，验证 provider 从 A 切换到 B 后的实际转发。
 
 `npm run package` 按明确的运行文件清单，在 `dist/` 生成 ZIP 和 SHA-256 校验文件。测试、构建工具、Git 历史及本地数据均不进入运行包。CI 在 Windows、Linux、macOS 与 Node.js 24、26 的组合中执行测试、路由检查、打包和独立压缩包校验。
 
 ```text
-src/                         代理、图片策略、缓存与 MCP 服务
+src/                         代理、图片策略、缓存、MCP 服务与仪表盘
 plugin.json + mcp.json        可移植插件定义
 .codex-plugin/ + .mcp.json    Codex 元数据与环境变量覆盖配置
 .agents/plugins/             本地 marketplace

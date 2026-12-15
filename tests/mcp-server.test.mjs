@@ -41,7 +41,7 @@ test("modern discovery reports the dual-era protocol and tools capability", () =
   const dispatch = createMcpDispatcher({ store: store() });
   const result = dispatch(JSON.parse(request("d", "server/discover", {}, modernMetadata())));
   assert.equal(result.result.supportedVersions.includes(MODERN_PROTOCOL_VERSION), true);
-  assert.deepEqual(result.result.capabilities, { tools: {} });
+  assert.deepEqual(result.result.capabilities, { tools: {}, resources: {}, extensions: { "io.modelcontextprotocol/ui": {} } });
   assert.equal(result.result._meta["io.modelcontextprotocol/serverInfo"].name, "codex-image-window");
 });
 
@@ -93,7 +93,9 @@ test("the legacy dispatcher requires initialize before tools/list or tools/call"
   assert.equal(dispatch(JSON.parse(request(1, "tools/list", {}))).error.code, -32002);
   const initialized = dispatch(JSON.parse(request(2, "initialize", { protocolVersion: "2024-11-05" })));
   assert.equal(initialized.result.protocolVersion, "2024-11-05");
-  assert.equal(dispatch(JSON.parse(request(3, "tools/list", {}))).result.tools.length, 1);
+  const tools = dispatch(JSON.parse(request(3, "tools/list", {}))).result.tools;
+  assert.equal(tools.length, 6);
+  assert.deepEqual(tools.filter((tool) => !tool._meta?.ui?.visibility || tool._meta.ui.visibility.includes("model")).map((tool) => tool.name), ["iwu_view_image"]);
 });
 
 test("stdio runner frames newline JSON, handles notifications and parse errors", async () => {

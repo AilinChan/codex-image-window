@@ -6,20 +6,26 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { zstdCompress, zstdDecompress, constants as zlibConstants } from "node:zlib";
 import { ImageStore } from "./store.mjs";
 import { rewriteImageWindow, sessionKeyFromRequest, turnIdFromRequest } from "./policy.mjs";
 import { observeResponseEvidence } from "./response-evidence.mjs";
+import { createDashboard } from "./dashboard.mjs";
 
 const DEFAULT_REQUEST_BYTES = 256 * 1024 * 1024;
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 300_000;
+const RESPONSE_COMPLETE_DRAIN_MS = 10_000;
 const DEFAULT_SHUTDOWN_GRACE_MS = 5_000;
 const RESPONSE_CONTENT_TYPE = /^application\/json(?:\s*;|$)/i;
 const HOP_BY_HOP = new Set([
   "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
-  "transfer-encoding", "upgrade", "host", "x-iwu-proxy-token",
+  "transfer-encoding", "upgrade", "host", "x-iwu-proxy-token", "x-iwu-dashboard-token",
 ]);
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
 const proxyShutdowns = new WeakMap();
+const compress = promisify(zstdCompress);
+const decompress = promisify(zstdDecompress);
 
 function safeHeaders(source) {
   const connectionTokens = new Set(String(source.connection ?? "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean));
@@ -160,13 +166,13 @@ function targetFor(base, requestUrl) {
   return target;
 }
 
-function isResponsesRequest(req) {
-  if (req.method !== "POST") return false;
+function responsesEncoding(req) {
+  if (req.method !== "POST") return null;
   const pathname = String(req.url ?? "").split(/[?#]/, 1)[0];
-  if (!/(?:^|\/)responses$/.test(pathname)) return false;
+  if (!/(?:^|\/)responses$/.test(pathname)) return null;
   const type = String(req.headers["content-type"] ?? "");
-  const encoding = String(req.headers["content-encoding"] ?? "identity").trim().toLowerCase();
-  return RESPONSE_CONTENT_TYPE.test(type) && (!encoding || encoding === "identity");
+  const encoding = String(req.headers["content-encoding"] ?? "").trim().toLowerCase() || "identity";
+  return RESPONSE_CONTENT_TYPE.test(type) && (encoding === "identity" || encoding === "zstd") ? encoding : null;
 }
 
 async function readBoundedBody(request, limit) {
@@ -244,7 +250,7 @@ function equalToken(supplied, expected) {
   return suppliedBytes.length === expectedBytes.length && timingSafeEqual(suppliedBytes, expectedBytes);
 }
 
-function forward(request, response, target, body, delivery, { maxRequestBytes, upstreamTimeoutMs }) {
+function forward(request, response, target, body, delivery, { maxRequestBytes, upstreamTimeoutMs, telemetry, finishRequest, observeCompletion = false }) {
   const client = target.protocol === "https:" ? httpsRequest : httpRequest;
   const headers = safeHeaders(request.headers);
   headers.host = target.host;
@@ -256,12 +262,42 @@ function forward(request, response, target, body, delivery, { maxRequestBytes, u
 
   let downstreamClosed = false;
   let deliveryCommitted = false;
+  let terminalEventSeen = false;
+  let terminalDrainPending = false;
+  let terminalDrainSucceeded = false;
+  let terminalDrainTimer;
+  let incomingResponse;
   let sizeRejected = false;
   const outgoing = client(target, { method: request.method, headers });
-  outgoing.setTimeout(upstreamTimeoutMs, () => outgoing.destroy(new Error("Upstream request timed out")));
+  outgoing.setTimeout(upstreamTimeoutMs, () => {
+    telemetry?.error("upstream-timeout");
+    outgoing.destroy(new Error("Upstream request timed out"));
+  });
+  const failDrain = (reason) => {
+    clearTimeout(terminalDrainTimer);
+    terminalDrainPending = false;
+    telemetry?.error(reason);
+    finishRequest?.();
+    if (!incomingResponse.complete && !incomingResponse.destroyed) incomingResponse.destroy();
+  };
   const cancel = () => {
+    if (downstreamClosed) return;
     downstreamClosed = true;
+    if (terminalEventSeen && !incomingResponse.complete && !outgoing.destroyed && !request.aborted) {
+      // Codex can close at response.completed while a gateway is still flushing
+      // the last HTTP chunk. Require clean EOF and bound even a stream of heartbeats.
+      terminalDrainPending = true;
+      // Detach first so pipe's close handler cannot pause the remaining SSE reads.
+      incomingResponse.unpipe(response);
+      incomingResponse.resume();
+      terminalDrainTimer = setTimeout(() => failDrain("upstream-timeout"),
+        Math.min(upstreamTimeoutMs, RESPONSE_COMPLETE_DRAIN_MS));
+      terminalDrainTimer.unref?.();
+      return;
+    }
+    telemetry?.error("downstream-disconnected");
     if (!outgoing.destroyed) outgoing.destroy(new Error("Downstream disconnected"));
+    finishRequest?.();
   };
   response.once("close", () => {
     if (!response.writableFinished) cancel();
@@ -269,28 +305,61 @@ function forward(request, response, target, body, delivery, { maxRequestBytes, u
   request.once("aborted", cancel);
 
   outgoing.once("response", (incoming) => {
+    incomingResponse = incoming;
     const status = incoming.statusCode ?? 502;
-    incoming.setTimeout(upstreamTimeoutMs, () => incoming.destroy(new Error("Upstream response timed out")));
+    if (status >= 400) telemetry?.error(`upstream-http-${status}`);
+    incoming.setTimeout(upstreamTimeoutMs, () => {
+      telemetry?.error("upstream-timeout");
+      incoming.destroy(new Error("Upstream response timed out"));
+    });
     markResponseHeaders(response, incoming);
-    if (delivery?.observe && status >= 200 && status < 300) {
+    const inspectStream = observeCompletion
+      && /^text\/event-stream(?:\s*;|$)/i.test(String(incoming.headers["content-type"] ?? ""))
+      && /^(?:identity)?$/i.test(String(incoming.headers["content-encoding"] ?? "").trim());
+    if ((delivery?.observe || inspectStream) && status >= 200 && status < 300) {
       observeResponseEvidence(incoming, incoming.headers, true, (evidence) => {
-        if (!evidence?.completed) return;
+        if (!evidence?.completed) {
+          if (!["awaiting-response-completed", "unsupported-content-type", "unsupported-content-encoding"].includes(evidence?.reason)) {
+            terminalEventSeen = false;
+            const reason = evidence?.reason ?? "response-not-confirmed";
+            if (terminalDrainPending) failDrain(reason);
+            else telemetry?.error(reason);
+          }
+          return;
+        }
+        terminalDrainSucceeded = terminalDrainPending;
+        if (terminalDrainPending) {
+          clearTimeout(terminalDrainTimer);
+          terminalDrainPending = false;
+        }
+        telemetry?.completed();
         const commit = () => {
-          if (deliveryCommitted || downstreamClosed || request.aborted || !response.writableFinished || response.destroyed) return;
+          if (!delivery?.observe) return;
+          const fullyDelivered = response.writableFinished && !response.destroyed;
+          const terminalDelivered = terminalDrainSucceeded && incoming.complete === true && !request.aborted;
+          if (deliveryCommitted || (!fullyDelivered && !terminalDelivered) || request.aborted) return;
           deliveryCommitted = true;
-          try { delivery.store.markDelivered(delivery.sessionKey, delivery.imageIds); } catch {}
+          try { delivery.store.markDelivered(delivery.sessionKey, delivery.imageIds); }
+          catch { telemetry?.error("store-or-policy-error"); }
         };
-        if (response.writableFinished) setImmediate(commit);
-        else response.once("finish", commit);
-      });
+        if (terminalDrainSucceeded) {
+          commit();
+          finishRequest?.({ terminalDrainCompleted: true });
+        } else if (delivery?.observe) {
+          if (response.writableFinished) commit();
+          else response.once("finish", commit);
+        }
+      }, () => { terminalEventSeen = true; });
     }
     incoming.once("error", () => {
+      telemetry?.error("response-stream-error");
       if (!response.destroyed) response.destroy();
     });
     incoming.pipe(response);
   });
 
   outgoing.once("error", () => {
+    telemetry?.error("upstream-request-failed");
     if (!response.headersSent && !sizeRejected) writeError(response, 502, "Upstream request failed");
     else if (!response.destroyed) response.destroy();
   });
@@ -300,6 +369,7 @@ function forward(request, response, target, body, delivery, { maxRequestBytes, u
       size += chunk.length;
       if (size <= maxRequestBytes || sizeRejected) return;
       sizeRejected = true;
+      telemetry?.error("request-too-large");
       request.unpipe(outgoing);
       outgoing.destroy(new Error("Request body exceeds configured limit"));
       request.resume();
@@ -330,17 +400,66 @@ export function createProxyServer(options = {}) {
     throw new TypeError("proxyToken must contain 16 to 4096 characters");
   }
   const store = options.store ?? new ImageStore(join(dataDir, "store"));
+  let dashboard = null;
+  let dashboardError = null;
+  if (options.dashboard === true) {
+    try {
+      dashboard = createDashboard({
+        dataDir, defaults: { enabled: true, keepLatest, upstreamTimeoutMs },
+        getStatus: () => ({ ...options.status, application: "codex-image-window", pid: process.pid, routeCount: routes.length }),
+      });
+    } catch (error) {
+      dashboardError = ["dashboard-token-unavailable", "dashboard-storage-unavailable"].includes(error?.code)
+        ? error.code : "dashboard-unavailable";
+      process.stderr.write(`IWU ${dashboardError}; proxy remains available.\n`);
+    }
+  }
+  const settings = () => dashboard?.settings ?? { enabled: true, keepLatest, upstreamTimeoutMs };
   const server = createServer((request, response) => {
+    if (dashboard?.handle(request, response)) return;
+    if (dashboardError && /^\/__iwu\/dashboard(?:[/?]|$)/.test(String(request.url ?? ""))) {
+      writeError(response, 503, dashboardError);
+      request.resume();
+      return;
+    }
     if (options.status && request.method === "GET" && request.url === "/__iwu/status") {
       if (proxyToken && !equalToken(request.headers["x-iwu-proxy-token"], proxyToken)) {
         writeError(response, 401, "Local proxy authentication is required");
         return;
       }
-      const body = Buffer.from(JSON.stringify({ ...options.status, pid: process.pid, routeCount: routes.length, keepLatest }));
+      const body = Buffer.from(JSON.stringify({ ...options.status, pid: process.pid, routeCount: routes.length,
+        keepLatest: settings().keepLatest, enabled: settings().enabled, upstreamTimeoutMs: settings().upstreamTimeoutMs, dashboard: Boolean(dashboard), dashboardError }));
       response.writeHead(200, { "content-type": "application/json", "content-length": body.length, "cache-control": "no-store" });
       response.end(body);
       return;
     }
+    // Snapshot settings per request; later UI changes never alter an in-flight request.
+    const activeSettings = settings();
+    const record = dashboard?.begin();
+    let requestError = null;
+    let completionConfirmed = false;
+    let finalized = false;
+    let forwarded = false;
+    const telemetry = record ? {
+      error(code) {
+        if (requestError) return;
+        requestError = code;
+        if (finalized) dashboard.reportError(code);
+      },
+      completed() { completionConfirmed = true; },
+    } : null;
+    const finish = ({ terminalDrainCompleted = false } = {}) => {
+      if (finalized) return;
+      finalized = true;
+      const disconnected = !response.writableFinished && !terminalDrainCompleted;
+      record?.finish({ status: disconnected ? 0 : response.statusCode,
+        completed: completionConfirmed && !disconnected && !requestError,
+        error: requestError ?? (disconnected ? "downstream-disconnected" : null) });
+    };
+    response.once("finish", () => setImmediate(finish));
+    response.once("close", () => {
+      if (!forwarded) setImmediate(finish);
+    });
     let selection;
     try { selection = routeRequest(routes, request.url); }
     catch { writeError(response, 400, "Invalid API request path"); return; }
@@ -371,8 +490,10 @@ export function createProxyServer(options = {}) {
       return;
     }
 
-    if (!isResponsesRequest(request)) {
-      forward(request, response, target, null, null, { maxRequestBytes, upstreamTimeoutMs });
+    const encoding = responsesEncoding(request);
+    if (!encoding) {
+      forwarded = true;
+      forward(request, response, target, null, null, { maxRequestBytes, upstreamTimeoutMs: activeSettings.upstreamTimeoutMs, telemetry, finishRequest: finish });
       return;
     }
 
@@ -390,45 +511,80 @@ export function createProxyServer(options = {}) {
       let sessionKey = null;
       let turnId = null;
       let delivery = null;
+      const beforeBytes = raw.length;
+      let report = { reason: activeSettings.enabled ? "missing-session-or-store" : "window-disabled" };
       try {
-        body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+        // Native Codex compresses Responses requests. Bound both the frame window
+        // and decoded bytes, and keep the original wire bytes unless images change.
+        const decoded = encoding === "zstd" ? await decompress(raw, {
+          maxOutputLength: maxRequestBytes,
+          params: { [zlibConstants.ZSTD_d_windowLogMax]: Math.max(10, Math.min(31, Math.ceil(Math.log2(maxRequestBytes)))) },
+        }) : raw;
+        if (request.aborted || response.destroyed) return;
+        body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decoded));
         sessionKey = sessionKeyFromRequest(request, body);
         turnId = turnIdFromRequest(request, body);
-        if (typeof sessionKey === "string" && sessionKey) {
+        if (activeSettings.enabled && typeof sessionKey === "string" && sessionKey) {
           sessionKey = createHash("sha256")
             .update(`codex-image-window-provider-v1\0${selection.route.id}\0${selection.route.base.href}\0${sessionKey}`)
             .digest("hex");
-          const rewritten = rewriteImageWindow(body, { sessionKey, turnId, store, keepLatest });
+          const rewritten = rewriteImageWindow(body, { sessionKey, turnId, store, keepLatest: activeSettings.keepLatest });
+          report = rewritten.report;
+          if (report?.reason === "store-or-policy-error") telemetry?.error("store-or-policy-error");
           if (rewritten?.report?.enabled === true && Array.isArray(rewritten.sentImageIds)) {
-            raw = Buffer.from(JSON.stringify(rewritten.body));
+            if (rewritten.report.omitted > 0) {
+              const updated = Buffer.from(JSON.stringify(rewritten.body));
+              if (updated.length > maxRequestBytes) {
+                writeError(response, 413, "Rewritten request body exceeds configured limit");
+                return;
+              }
+              raw = encoding === "zstd" ? await compress(updated, { maxOutputLength: maxRequestBytes }) : updated;
+            }
             delivery = { observe: true, store, sessionKey, imageIds: rewritten.sentImageIds };
           }
         }
-      } catch {
+      } catch (error) {
+        if (error?.code === "ERR_BUFFER_TOO_LARGE" || error?.code === "ZSTD_error_frameParameter_windowTooLarge") {
+          writeError(response, 413, "Request body exceeds configured limit");
+          return;
+        }
         body = null;
         delivery = null;
+        report = { reason: "invalid-json" };
       }
+      if (request.aborted || response.destroyed) return;
       if (raw.length > maxRequestBytes) {
         writeError(response, 413, "Rewritten request body exceeds configured limit");
         return;
       }
-      forward(request, response, target, raw, delivery, { maxRequestBytes, upstreamTimeoutMs });
+      record?.rewrite({ beforeBytes, afterBytes: raw.length, candidates: report?.candidates ?? 0,
+        omitted: report?.omitted ?? 0, firstExposure: report?.firstExposure ?? 0, reason: report?.reason ?? "window-applied" });
+      forwarded = true;
+      forward(request, response, target, raw, delivery, { maxRequestBytes, upstreamTimeoutMs: activeSettings.upstreamTimeoutMs,
+        telemetry, finishRequest: finish, observeCompletion: Boolean(dashboard) });
     })();
   });
+  server.once("close", () => dashboard?.close());
 
   server.on("connect", (_request, socket) => {
     socket.end("HTTP/1.1 405 Method Not Allowed\r\nConnection: close\r\n\r\n");
   });
-  server.on("upgrade", (_request, socket) => socket.destroy());
+  // Codex falls back to POST /responses on 426. Dropping the handshake instead
+  // makes the client retry the unsupported WebSocket transport several times.
+  server.on("upgrade", (_request, socket) => {
+    socket.end("HTTP/1.1 426 Upgrade Required\r\nUpgrade: HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+  });
   server.on("checkContinue", (_request, response) => writeError(response, 417, "Expect: 100-continue is not supported"));
   server.on("clientError", (_error, socket) => {
     if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   });
   server.iwu = Object.freeze({
     host,
-    keepLatest,
+    get keepLatest() { return settings().keepLatest; },
     maxRequestBytes,
-    upstreamTimeoutMs,
+    get upstreamTimeoutMs() { return settings().upstreamTimeoutMs; },
+    dashboard,
+    dashboardError,
     authenticated: Boolean(proxyToken),
     get routes() {
       return Object.freeze(routes.map((route) => Object.freeze({

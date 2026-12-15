@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-image-window",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A local Responses API proxy and MCP tool that limit repeated image payloads for Codex custom providers.",
   "author": {
     "name": "Codex Image Window contributors"

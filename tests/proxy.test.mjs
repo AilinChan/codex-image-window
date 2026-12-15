@@ -144,6 +144,28 @@ test("proxy forwards API requests to the fixed upstream and streams responses", 
   });
 });
 
+test("WebSocket negotiation tells Codex to switch to HTTP without forwarding a partial upgrade", async (t) => {
+  let hits = 0;
+  const upstream = createHttpServer((request, response) => { hits++; response.end("ok"); });
+  const upstreamPort = await listen(upstream);
+  const proxy = createProxyServer({ upstreamBaseUrl: `http://127.0.0.1:${upstreamPort}/backend-api/codex`, store: fakeStore() });
+  const port = await listen(proxy);
+  t.after(async () => { await close(proxy); await close(upstream); });
+  const response = await new Promise((resolve, reject) => {
+    const request = httpRequest({ host: "127.0.0.1", port, path: "/responses", method: "GET", agent: false,
+      headers: { connection: "Upgrade", upgrade: "websocket" } }, response => {
+      response.resume();
+      response.on("end", () => resolve(response.statusCode));
+    });
+    request.once("error", reject);
+    request.end();
+  });
+  assert.equal(response, 426);
+  assert.equal(hits, 0);
+  assert.equal((await post(port, "/responses", {})).status, 200);
+  assert.equal(hits, 1);
+});
+
 test("provider routes reach distinct API roots and preserve query strings and authentication", async (t) => {
   const seen = [];
   const upstreams = [];

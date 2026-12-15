@@ -148,7 +148,8 @@ function upstreamUrl(value) {
 }
 
 function isRootResponsesApiUrl(url) {
-  return url.pathname === "/v1" || url.pathname.endsWith("/v1/");
+  return url.pathname === "/v1" || url.pathname.endsWith("/v1/")
+    || (LOOPBACK.has(hostname(url)) && /^\/backend-api\/codex\/?$/.test(url.pathname));
 }
 
 function readRoutes(path) {

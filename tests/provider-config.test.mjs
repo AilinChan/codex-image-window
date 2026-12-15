@@ -20,7 +20,7 @@ function fixture(t, text, options = {}) {
 
 test("provider following retains credentials and formatting while routing each Responses API separately", (t) => {
   const credentials = 'experimental_bearer_token = "synthetic-$`{}\\\\token"\r\nhttp_headers = { "authorization" = "synthetic-value" }\r\n';
-  const original = '\uFEFFopenai_base_url = \'http://127.0.0.1:3425/backend-api/codex\' # root\r\n'
+  const original = '\uFEFFopenai_base_url = \'http://127.0.0.1:3425/other-api\' # root\r\n'
     + '[model_providers."one.with.dot"]\r\nbase_url  =  "https://one.example/v1" # one\r\nwire_api = "responses"\r\n' + credentials
     + '[profiles.work.model_providers.two]\r\nwire_api = \'responses\'\r\nbase_url = \'https://two.example/api\'\r\n'
     + '[model_providers.chat]\r\nbase_url = "https://chat.example/v1"\r\nwire_api = "chat"\r\n';
@@ -31,7 +31,7 @@ test("provider following retains credentials and formatting while routing each R
   assert.deepEqual(result.routes.map((route) => route.upstreamBaseUrl), ["https://one.example/v1", "https://two.example/api"]);
   assert.equal(new Set(result.routes.map((route) => route.localBasePath)).size, 2);
   assert.equal(f.text().includes(credentials), true);
-  assert.equal(f.text().includes("openai_base_url = 'http://127.0.0.1:3425/backend-api/codex' # root\r\n"), true);
+  assert.equal(f.text().includes("openai_base_url = 'http://127.0.0.1:3425/other-api' # root\r\n"), true);
   assert.equal(f.text().includes('base_url  =  "http://127.0.0.1:17893/__iwu/providers/'), true);
   assert.equal(f.text().includes('" # one\r\n'), true);
   assert.equal(f.text().includes('base_url = "https://chat.example/v1"'), true);
@@ -49,8 +49,40 @@ test("provider following retains credentials and formatting while routing each R
   assert.equal(readdirSync(f.root).filter((name) => name.includes(".iwu-backup-")).length, 1);
 });
 
-test("root openai_base_url skips private gateways and restores only its known owned local route", (t) => {
-  const upstreamBaseUrl = "http://127.0.0.1:3425/backend-api/codex";
+test("root loopback Codex gateways are routed once, including a restored legacy route on restart", (t) => {
+  for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+    const base = `http://${host}:3425/backend-api/codex`;
+    const original = `openai_base_url = '${base}${host === 'localhost' ? '/' : ''}' # desktop\r\nmodel = 'unchanged'\r\n`;
+    const f = fixture(t, original);
+    const first = f.follower.sync();
+    assert.equal(first.changed, 1);
+    assert.equal(first.skipped, 0);
+    assert.equal(first.routes.length, 1);
+    assert.equal(first.routes[0].upstreamBaseUrl, base);
+    const local = `http://127.0.0.1:17893${first.routes[0].localBasePath}`;
+    const routed = `openai_base_url = "${local}" # desktop\r\nmodel = 'unchanged'\r\n`;
+    assert.equal(f.text(), routed);
+    assert.equal(readFileSync(first.backupPath, 'utf8'), original);
+    assert.equal(f.follower.sync().changed, 0);
+    writeFileSync(f.configPath, original);
+    const next = createProviderConfigFollower({ configPath: f.configPath, routesPath: f.routesPath,
+      onRoutes: routes => assert.deepEqual(routes, first.routes) });
+    t.after(() => next.close());
+    assert.equal(next.sync().changed, 1);
+    assert.equal(next.sync().changed, 0);
+    assert.equal(f.text(), routed);
+  }
+});
+
+test("root openai_base_url skips unrelated or remote gateways and restores only its known owned local route", (t) => {
+  for (const url of ['http://127.0.0.1:3425/backend-api/codex/other', 'https://example.com/backend-api/codex',
+    'http://localhost.example:3425/backend-api/codex', 'http://127.0.0.1:3425/backend-api/codex?format=other']) {
+    const original = `openai_base_url = "${url}"\n`;
+    const f = fixture(t, original);
+    assert.deepEqual(f.follower.sync().routes, []);
+    assert.equal(f.text(), original);
+  }
+  const upstreamBaseUrl = "http://127.0.0.1:3425/other-api";
 
   const privateConfig = `openai_base_url = ${JSON.stringify(upstreamBaseUrl)}\n`;
   const privateFixture = fixture(t, privateConfig);

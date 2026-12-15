@@ -58,7 +58,7 @@ function parseFrame(frame) {
   return { data, eventName, tooLarge: size > MAX_RESPONSE_EVENT_BYTES };
 }
 
-export function observeResponseEvidence(stream, headers, enabled, callback) {
+export function observeResponseEvidence(stream, headers, enabled, callback, onTerminalEvent) {
   if (enabled !== true) return;
 
   const publish = (completed, reason) => {
@@ -142,6 +142,7 @@ export function observeResponseEvidence(stream, headers, enabled, callback) {
         return;
       }
       completionSeen = true;
+      try { onTerminalEvent?.(); } catch {}
     }
   };
 
